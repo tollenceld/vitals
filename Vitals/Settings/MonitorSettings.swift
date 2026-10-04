@@ -1,0 +1,241 @@
+import Combine
+import Foundation
+import ServiceManagement
+import SwiftUI
+
+enum AppThemePreference: String, CaseIterable, Identifiable {
+    case system
+    case light
+    case dark
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .system:
+            "跟随系统"
+        case .light:
+            "浅色"
+        case .dark:
+            "深色"
+        }
+    }
+
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system:
+            nil
+        case .light:
+            .light
+        case .dark:
+            .dark
+        }
+    }
+}
+
+enum MonitorColorSchemePreference: String, CaseIterable, Identifiable {
+    case balanced
+    case vibrant
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .balanced:
+            "平衡"
+        case .vibrant:
+            "活力"
+        }
+    }
+}
+
+final class MonitorSettings: ObservableObject {
+    @Published var launchAtLogin: Bool = false
+    @Published var themePreference: AppThemePreference = .system
+    @Published var colorSchemePreference: MonitorColorSchemePreference = .balanced
+    @Published var statusIndicatorSource: StatusIndicatorSource = .combined
+    @Published var showCodexQuotaInMenuBar: Bool = true
+    @Published var showBuiltInDisplays: Bool = true
+    @Published var displayModuleVisible: Bool = false
+    @Published var displayBrightnessControlEnabled: Bool = true
+    @Published var displayVolumeControlEnabled: Bool = true
+    @Published var displayContrastControlEnabled: Bool = false
+    @Published private(set) var visibleKinds: Set<MonitorKind> = []
+
+    private let defaults: UserDefaults
+    private var isUpdatingLaunchAtLogin = false
+    private var cancellables = Set<AnyCancellable>()
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+
+        let themeRawValue = defaults.string(forKey: Keys.themePreference) ?? AppThemePreference.system.rawValue
+        themePreference = AppThemePreference(rawValue: themeRawValue) ?? .system
+
+        let colorSchemeRawValue = defaults.string(forKey: Keys.colorSchemePreference) ?? MonitorColorSchemePreference.balanced.rawValue
+        colorSchemePreference = MonitorColorSchemePreference(rawValue: colorSchemeRawValue) ?? .balanced
+
+        let statusIndicatorSourceRawValue = defaults.string(forKey: Keys.statusIndicatorSource)
+            ?? defaults.string(forKey: Keys.legacyRingSource)
+            ?? StatusIndicatorSource.combined.rawValue
+        statusIndicatorSource = StatusIndicatorSource(rawValue: statusIndicatorSourceRawValue) ?? .combined
+
+        showCodexQuotaInMenuBar = defaults.object(forKey: Keys.showCodexQuotaInMenuBar) as? Bool ?? true
+        showBuiltInDisplays = defaults.object(forKey: Keys.showBuiltInDisplays) as? Bool ?? true
+        displayModuleVisible = defaults.object(forKey: Keys.displayModuleVisible) as? Bool ?? false
+        displayBrightnessControlEnabled = defaults.object(forKey: Keys.displayBrightnessControlEnabled) as? Bool ?? true
+        displayVolumeControlEnabled = defaults.object(forKey: Keys.displayVolumeControlEnabled) as? Bool ?? true
+        displayContrastControlEnabled = defaults.object(forKey: Keys.displayContrastControlEnabled) as? Bool ?? false
+
+        if let storedKinds = defaults.array(forKey: Keys.visibleKinds) as? [String] {
+            let kinds = storedKinds.compactMap(MonitorKind.init(rawValue:))
+            visibleKinds = Set(kinds)
+            if !defaults.bool(forKey: Keys.didAddFanModuleVisibility) {
+#if DIRECT_DISTRIBUTION
+                visibleKinds.insert(.fan)
+#endif
+                defaults.set(true, forKey: Keys.didAddFanModuleVisibility)
+                defaults.set(visibleKinds.map(\.rawValue), forKey: Keys.visibleKinds)
+            }
+        } else {
+            visibleKinds = Set(MonitorKind.allCases)
+            defaults.set(true, forKey: Keys.didAddFanModuleVisibility)
+        }
+
+        launchAtLogin = SMAppService.mainApp.status == .enabled
+
+        setupBindings()
+    }
+
+    func isVisible(_ kind: MonitorKind) -> Bool {
+        visibleKinds.contains(kind)
+    }
+
+    func setVisible(_ isVisible: Bool, for kind: MonitorKind) {
+        if isVisible {
+            visibleKinds.insert(kind)
+        } else {
+            visibleKinds.remove(kind)
+        }
+    }
+
+    private func setupBindings() {
+        $launchAtLogin
+            .dropFirst()
+            .sink { [weak self] newValue in
+                self?.persistLaunchAtLogin(newValue)
+            }
+            .store(in: &cancellables)
+
+        $themePreference
+            .dropFirst()
+            .sink { [weak self] newValue in
+                self?.persist(newValue.rawValue, forKey: Keys.themePreference)
+            }
+            .store(in: &cancellables)
+
+        $colorSchemePreference
+            .dropFirst()
+            .sink { [weak self] newValue in
+                self?.persist(newValue.rawValue, forKey: Keys.colorSchemePreference)
+            }
+            .store(in: &cancellables)
+
+        $statusIndicatorSource
+            .dropFirst()
+            .sink { [weak self] newValue in
+                self?.persist(newValue.rawValue, forKey: Keys.statusIndicatorSource)
+            }
+            .store(in: &cancellables)
+
+        $showCodexQuotaInMenuBar
+            .dropFirst()
+            .sink { [weak self] newValue in
+                self?.persist(newValue, forKey: Keys.showCodexQuotaInMenuBar)
+            }
+            .store(in: &cancellables)
+
+        $showBuiltInDisplays
+            .dropFirst()
+            .sink { [weak self] newValue in
+                self?.persist(newValue, forKey: Keys.showBuiltInDisplays)
+            }
+            .store(in: &cancellables)
+
+        $displayModuleVisible
+            .dropFirst()
+            .sink { [weak self] newValue in
+                self?.persist(newValue, forKey: Keys.displayModuleVisible)
+            }
+            .store(in: &cancellables)
+
+        $displayBrightnessControlEnabled
+            .dropFirst()
+            .sink { [weak self] newValue in
+                self?.persist(newValue, forKey: Keys.displayBrightnessControlEnabled)
+            }
+            .store(in: &cancellables)
+
+        $displayVolumeControlEnabled
+            .dropFirst()
+            .sink { [weak self] newValue in
+                self?.persist(newValue, forKey: Keys.displayVolumeControlEnabled)
+            }
+            .store(in: &cancellables)
+
+        $displayContrastControlEnabled
+            .dropFirst()
+            .sink { [weak self] newValue in
+                self?.persist(newValue, forKey: Keys.displayContrastControlEnabled)
+            }
+            .store(in: &cancellables)
+
+        $visibleKinds
+            .dropFirst()
+            .sink { [weak self] newValue in
+                let values = newValue.map(\.rawValue)
+                self?.persist(values, forKey: Keys.visibleKinds)
+            }
+            .store(in: &cancellables)
+    }
+
+    private func persist<T>(_ value: T, forKey key: String) {
+        defaults.set(value, forKey: key)
+    }
+
+    private func persistLaunchAtLogin(_ newValue: Bool) {
+        guard !isUpdatingLaunchAtLogin else { return }
+        updateLaunchAtLogin(newValue)
+    }
+
+    private func updateLaunchAtLogin(_ newValue: Bool) {
+        do {
+            if newValue {
+                if SMAppService.mainApp.status != .enabled {
+                    try SMAppService.mainApp.register()
+                }
+            } else if SMAppService.mainApp.status == .enabled {
+                try SMAppService.mainApp.unregister()
+            }
+        } catch {
+            isUpdatingLaunchAtLogin = true
+            launchAtLogin.toggle()
+            isUpdatingLaunchAtLogin = false
+        }
+    }
+}
+
+private enum Keys {
+    static let themePreference = "settings.themePreference"
+    static let colorSchemePreference = "settings.colorSchemePreference"
+    static let statusIndicatorSource = "settings.statusIndicatorSource"
+    static let legacyRingSource = "settings.ringSource"
+    static let showCodexQuotaInMenuBar = "settings.codex.showQuotaInMenuBar"
+    static let displayModuleVisible = "settings.display.moduleVisible"
+    static let showBuiltInDisplays = "settings.display.showBuiltInDisplays"
+    static let displayBrightnessControlEnabled = "settings.display.brightnessControlEnabled"
+    static let displayVolumeControlEnabled = "settings.display.volumeControlEnabled"
+    static let displayContrastControlEnabled = "settings.display.contrastControlEnabled"
+    static let visibleKinds = "settings.visibleKinds"
+    static let didAddFanModuleVisibility = "settings.migration.didAddFanModuleVisibility"
+}

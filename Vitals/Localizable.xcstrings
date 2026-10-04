@@ -1,0 +1,223 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "%@:" : {
+
+    },
+    "%lld%%" : {
+
+    },
+    "© 2026 Vitals" : {
+
+    },
+    "Codex" : {
+
+    },
+    "Vitals" : {
+
+    },
+    "kind.battery" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "电源"
+          }
+        }
+      }
+    },
+    "kind.cpu" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU"
+          }
+        }
+      }
+    },
+    "kind.fan" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "风扇"
+          }
+        }
+      }
+    },
+    "kind.gpu" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GPU"
+          }
+        }
+      }
+    },
+    "kind.memory" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内存"
+          }
+        }
+      }
+    },
+    "kind.network" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网络"
+          }
+        }
+      }
+    },
+    "kind.storage" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "存储"
+          }
+        }
+      }
+    },
+    "macOS 菜单栏硬件监控工具" : {
+
+    },
+    "metric.average" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "平均"
+          }
+        }
+      }
+    },
+    "metric.current" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前"
+          }
+        }
+      }
+    },
+    "metric.peak" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "峰值"
+          }
+        }
+      }
+    },
+    "severity.calm" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正常"
+          }
+        }
+      }
+    },
+    "severity.critical" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要注意"
+          }
+        }
+      }
+    },
+    "severity.warning" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接近阈值"
+          }
+        }
+      }
+    },
+    "SYSTEM · LIVE" : {
+
+    },
+    "t" : {
+
+    },
+    "v" : {
+
+    },
+    "主题" : {
+
+    },
+    "关于" : {
+
+    },
+    "关于 Vitals" : {
+
+    },
+    "启动" : {
+
+    },
+    "外观" : {
+
+    },
+    "展开详情" : {
+
+    },
+    "常规" : {
+
+    },
+    "开机自启" : {
+
+    },
+    "收起详情" : {
+
+    },
+    "模块" : {
+
+    },
+    "活动监视器" : {
+
+    },
+    "版本 %@" : {
+
+    },
+    "电源:" : {
+
+    },
+    "数据源" : {
+
+    },
+    "网络:" : {
+
+    },
+    "菜单栏额度" : {
+
+    },
+    "设置" : {
+
+    },
+    "状态指示" : {
+
+    },
+    "退出 Vitals" : {
+
+    },
+    "配色" : {
+
+    }
+  },
+  "version" : "1.0"
+}

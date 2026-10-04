@@ -1,0 +1,50 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Xcode user state
+xcuserdata/
+*.xcuserstate
+*.moved-aside
+DerivedData/
+
+# Build products and diagnostics
+build/
+dist/
+.build/
+*.hmap
+*.ipa
+*.dSYM
+*.dSYM.zip
+*.xcarchive
+*.xcresult
+*.profraw
+*.profdata
+
+# Swift Package Manager
+.swiftpm/
+Package.resolved
+
+# Dependency managers
+Carthage/Build/
+Pods/
+
+# Fastlane generated output
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/**/*.png
+fastlane/test_output/
+
+# Local automation/tool state
+.omo/
+.claude/settings.local.json
+.agents/
+.opencode/
+.codex/
+
+# Large local reference drops
+docs/stats/
+docs/MonitorControl-main/
+docs/screenshots/
+design-qa.md
