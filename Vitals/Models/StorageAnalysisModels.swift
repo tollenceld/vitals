@@ -1,5 +1,6 @@
 import Foundation
 import Darwin
+import CryptoKit
 
 nonisolated struct StorageItem: Identifiable, Hashable, Sendable {
     let url: URL
@@ -10,6 +11,7 @@ nonisolated struct StorageItem: Identifiable, Hashable, Sendable {
     var size: Int64
     var isIncomplete = false
     var omittedFileCount = 0
+    var directorySignature: StorageTreeSignature? = nil
 
     var id: URL { url }
     var name: String { omittedFileCount > 0 ? "其他文件（\(omittedFileCount) 项）" : url.lastPathComponent }
@@ -40,17 +42,19 @@ nonisolated struct StorageScanSnapshot: Sendable {
     let unreadablePaths: [URL]
     let inspectedCount: Int
     let volumeCapacity: StorageCapacity?
+    let rootSignature: StorageTreeSignature
 
     private let childrenByDirectory: [URL: [StorageItem]]
     private let largeFiles: [StorageItem]
 
-    init(root: URL, items: [URL: StorageItem], totalSize: Int64, skippedCount: Int, reachedLimit: Bool, scannedAt: Date, unreadablePaths: [URL] = [], inspectedCount: Int? = nil, volumeCapacity: StorageCapacity? = nil) {
+    init(root: URL, items: [URL: StorageItem], totalSize: Int64, skippedCount: Int, reachedLimit: Bool, scannedAt: Date, unreadablePaths: [URL] = [], inspectedCount: Int? = nil, volumeCapacity: StorageCapacity? = nil, rootSignature: StorageTreeSignature = .init()) {
         self.root = root
         self.items = items
         self.totalSize = totalSize
         self.skippedCount = skippedCount
         self.reachedLimit = reachedLimit
         self.volumeCapacity = volumeCapacity
+        self.rootSignature = rootSignature
         self.inspectedCount = inspectedCount ?? items.count
         self.unreadablePaths = unreadablePaths
         self.scannedAt = scannedAt
@@ -120,6 +124,13 @@ nonisolated enum StoragePath {
         return childParts.count > parentParts.count && childParts.starts(with: parentParts)
     }
 
+    static func isPhysicallyContained(_ url: URL, in root: URL) -> Bool {
+        let physicalRoot = root.resolvingSymlinksInPath()
+        let relative = url.standardizedFileURL.pathComponents.dropFirst(root.standardizedFileURL.pathComponents.count)
+        let expected = relative.reduce(physicalRoot) { $0.appendingPathComponent($1) }
+        return (url == root || isDescendant(url, of: root)) && url.resolvingSymlinksInPath() == expected
+    }
+
     static func canTrash(_ item: StorageItem, root: URL, home: URL = StoragePath.userHomeDirectory) -> Bool {
         guard isDescendant(item.url, of: root), !item.isSymbolicLink, item.omittedFileCount == 0 else { return false }
         let path = item.url.standardizedFileURL.path
@@ -135,33 +146,27 @@ nonisolated enum StoragePath {
     }
 }
 
-nonisolated struct StorageMapSegment: Identifiable, Sendable {
-    let item: StorageItem
-    let startAngle: Double
-    let endAngle: Double
-    let depth: Int
-    let colorIndex: Int
-    var id: URL { item.url }
+// Order-independent digest of metadata, not file contents. A directory's signature
+// includes every inspected descendant, including entries omitted from the UI index.
+nonisolated struct StorageTreeSignature: Hashable, Sendable {
+    private var digest = [UInt8](repeating: 0, count: 32)
+    private(set) var entryCount = 0
 
-    static func build(snapshot: StorageScanSnapshot, directory: URL) -> [StorageMapSegment] {
-        var result: [StorageMapSegment] = []
-        func appendChildren(of parent: URL, start: Double, sweep: Double, depth: Int, color: Int?) {
-            guard depth < 5, result.count < 1600 else { return }
-            let children = snapshot.children(of: parent)
-            let total = children.reduce(Int64(0)) { $0 + $1.size }
-            guard total > 0 else { return }
-            var angle = start
-            for (index, item) in children.enumerated() {
-                let span = sweep * Double(item.size) / Double(total)
-                defer { angle += span }
-                guard span > 0.004, result.count < 1600 else { continue }
-                let family = color ?? index
-                result.append(StorageMapSegment(item: item, startAngle: angle, endAngle: angle + span,
-                                                depth: depth, colorIndex: family))
-                if item.canBrowse { appendChildren(of: item.url, start: angle, sweep: span, depth: depth + 1, color: family) }
-            }
+    mutating func include(url: URL, identity: StorageFileIdentity, size: Int64,
+                          isDirectory: Bool, isPackage: Bool, isLink: Bool) {
+        var data = Data(url.standardizedFileURL.path.utf8)
+        data.append(0)
+        for value in [identity.device, identity.inode, identity.modifiedAt.timeIntervalSince1970.bitPattern,
+                      UInt64(bitPattern: size), isDirectory ? 1 : 0, isPackage ? 1 : 0, isLink ? 1 : 0] {
+            var value = value.littleEndian
+            withUnsafeBytes(of: &value) { data.append(contentsOf: $0) }
         }
-        appendChildren(of: directory, start: -Double.pi / 2, sweep: Double.pi * 2, depth: 0, color: nil)
-        return result
+        for (index, byte) in SHA256.hash(data: data).enumerated() { digest[index] ^= byte }
+        entryCount += 1
+    }
+
+    mutating func merge(_ other: StorageTreeSignature) {
+        for index in digest.indices { digest[index] ^= other.digest[index] }
+        entryCount += other.entryCount
     }
 }

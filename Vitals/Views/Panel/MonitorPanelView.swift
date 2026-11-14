@@ -12,441 +12,314 @@ struct MonitorPanelView: View {
 
     var body: some View {
         let theme = MonitorPanelTheme(palette: MonitorPalette(
-            preference: store.settings.colorSchemePreference,
-            colorScheme: colorScheme
+            preference: store.settings.colorSchemePreference, colorScheme: colorScheme
         ))
-
         VStack(spacing: 0) {
-            VStack(spacing: 0) {
-                ForEach(store.modules) { module in
-                    row(for: module, theme: theme)
-                }
-                #if DISPLAY_CONTROL
-                if store.settings.displayModuleVisible {
-                    DisplayControlsSection(settings: store.settings)
-                }
-                #endif
-                if store.modules.isEmpty {
-                    Text("在设置中选择要显示的监控项目")
-                        .font(.system(size: 12))
-                        .foregroundStyle(theme.captionText)
-                        .padding(.vertical, 24)
-                }
+            ForEach(store.modules.filter { ![.network, .battery].contains($0.kind) }) { module in
+                metricRow(module, theme: theme)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-
-            footer(theme: theme)
+            #if DISPLAY_CONTROL
+            if store.settings.displayModuleVisible {
+                DisplayControlsSection(settings: store.settings)
+            }
+            #endif
+            if let network = store.modules.first(where: { $0.kind == .network }) {
+                if hasHardwareRows { sectionBoundary }
+                metricRow(network, theme: theme)
+            }
+            if hasHardwareRows || store.modules.contains(where: { $0.kind == .network }) { sectionBoundary }
+            if let battery = store.modules.first(where: { $0.kind == .battery }) {
+                BatteryMonitorRow(module: battery, theme: theme,
+                                  isExpanded: expandedKinds.contains(.battery),
+                                  openSettings: openPanelSettings) {
+                    toggleExpansion(.battery)
+                }
+            } else {
+                if store.modules.isEmpty && !hasHardwareRows {
+                    Text("在设置中选择要显示的监控项目")
+                        .font(.system(size: 12)).foregroundStyle(.secondary)
+                        .padding(.vertical, 12)
+                }
+                HStack {
+                    Spacer()
+                    PanelToolbar(openSettings: openPanelSettings)
+                }
+                .frame(height: CompactMetricLayout.rowHeight)
+            }
         }
+        .padding(MonitorConstants.panelInset)
         .frame(width: MonitorConstants.panelWidth)
         .background {
-            if reduceTransparency {
-                Color(nsColor: .windowBackgroundColor)
-            } else {
-                Rectangle().fill(.regularMaterial)
-                    .background(Color(nsColor: .windowBackgroundColor))
-            }
+            // The NSPopover supplies its own adaptive material on every supported OS.
+            if reduceTransparency { Color(nsColor: .windowBackgroundColor) }
         }
-        .containerBackground(.clear, for: .window)
-        .background(TransparentWindowBackground(colorSchemeOverride: store.settings.themePreference.colorScheme))
         .transaction { if reduceMotion { $0.disablesAnimations = true } }
     }
 
-    private func footer(theme: MonitorPanelTheme) -> some View {
-        HStack(spacing: 4) {
-            Spacer()
-            PanelFooterActionButton(title: "活动监视器", systemImage: "waveform.path.ecg", theme: theme) {
-                SystemAppActions.openActivityMonitor()
-            }
-            PanelFooterActionButton(title: "设置", systemImage: "gearshape", theme: theme) {
-                if let openSettingsAction {
-                    openSettingsAction()
-                } else {
-                    SettingsWindowPresenter.open(openSettings)
-                }
-            }
-        }
-        .padding(.horizontal, 12)
-        .frame(height: 28)
-
+    private var hasHardwareRows: Bool {
+        #if DISPLAY_CONTROL
+        if store.settings.displayModuleVisible { return true }
+        #endif
+        return store.modules.contains { ![.network, .battery].contains($0.kind) }
     }
 
-    @ViewBuilder
-    private func row(for module: MonitorModule, theme: MonitorPanelTheme) -> some View {
-        switch module.kind {
-        case .cpu:
-            MetricGlassRow(
-                module: module,
-                theme: theme,
-                detail: module.summary,
-                samples: module.samples,
-                details: module.metrics,
-                isExpanded: expandedKinds.contains(module.kind)
-            ) {
-                toggleExpansion(for: module.kind)
-            }
-        case .gpu:
-            MetricGlassRow(
-                module: module,
-                theme: theme,
-                detail: module.summary,
-                samples: module.samples,
-                details: module.metrics,
-                isExpanded: expandedKinds.contains(module.kind)
-            ) {
-                toggleExpansion(for: module.kind)
-            }
-#if DIRECT_DISTRIBUTION
-        case .fan:
-            MetricGlassRow(
-                module: module,
-                theme: theme,
-                detail: module.summary,
-                details: module.metrics,
-                isExpanded: expandedKinds.contains(module.kind)
-            ) {
-                toggleExpansion(for: module.kind)
-            }
-#endif
-        case .memory:
-            MetricGlassRow(
-                module: module,
-                theme: theme,
-                detail: module.summary,
-                details: module.metrics,
-                isExpanded: expandedKinds.contains(module.kind)
-            ) {
-                toggleExpansion(for: module.kind)
-            }
-        case .storage:
-            MetricGlassRow(
-                module: module,
-                theme: theme,
-                detail: module.summary,
-                details: module.metrics,
-                isExpanded: expandedKinds.contains(module.kind)
-            ) {
-                toggleExpansion(for: module.kind)
-            }
-        case .network:
-            NetworkGlassRow(
-                module: module,
-                theme: theme,
-                isExpanded: expandedKinds.contains(module.kind)
-            ) {
-                toggleExpansion(for: module.kind)
-            }
-        case .battery:
-            BatteryGlassRow(
-                module: module,
-                theme: theme,
-                isExpanded: expandedKinds.contains(module.kind)
-            ) {
-                toggleExpansion(for: module.kind)
-            }
-        }
+    private var sectionBoundary: some View {
+        PanelDivider().padding(.vertical, 6)
     }
 
-    private func toggleExpansion(for kind: MonitorKind) {
-        if expandedKinds.contains(kind) {
-            expandedKinds.remove(kind)
-        } else {
-            expandedKinds.insert(kind)
-        }
+    private func metricRow(_ module: MonitorModule, theme: MonitorPanelTheme) -> some View {
+        MonitorMetricRow(module: module, theme: theme,
+                         isExpanded: expandedKinds.contains(module.kind),
+                         openStorage: { StorageWindowPresenter.shared.open(settings: store.settings) },
+                         toggleExpansion: { toggleExpansion(module.kind) })
     }
 
+    private func toggleExpansion(_ kind: MonitorKind) {
+        if expandedKinds.contains(kind) { expandedKinds.remove(kind) }
+        else { expandedKinds.insert(kind) }
+    }
+
+    private func openPanelSettings() {
+        if let openSettingsAction { openSettingsAction() }
+        else { SettingsWindowPresenter.open(openSettings) }
+    }
 }
 
-// MARK: - Metric Row
+extension MonitorKind {
+    var panelTitle: String { self == .storage ? "磁盘" : title }
+}
 
-private struct MetricGlassRow: View {
+private struct MonitorMetricRow: View {
     let module: MonitorModule
     let theme: MonitorPanelTheme
-    let detail: String
-    var samples: [Double] = []
-    var details: [MonitorMetric] = []
-    var isExpanded = false
-    var toggleExpansion: (() -> Void)?
+    let isExpanded: Bool
+    let openStorage: () -> Void
+    let toggleExpansion: () -> Void
     @State private var isHovered = false
 
-    private var tint: Color {
-        theme.moduleTint(for: module.kind)
+    private var primaryValue: String {
+        if module.kind == .network { return "" }
+        if module.kind == .storage && module.isAvailable { return value("可用") }
+        return module.summary
+    }
+
+    private var warningTint: Color? {
+        guard module.kind == .memory, module.isAvailable else { return nil }
+        switch module.pressure {
+        case .warning: return .orange
+        case .critical: return .red
+        default: return nil
+        }
+    }
+
+    private var description: String {
+        if module.kind == .network { return "网络，上传 \(value("上传"))，下载 \(value("下载"))" }
+        if module.kind == .storage { return "磁盘，已用 \(module.summary)，可用 \(primaryValue)" }
+        return module.kind.panelTitle + "，" + primaryValue
+            + (warningTint == nil ? "" : "，内存压力" + value("压力"))
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            Button {
-                toggleExpansion?()
-            } label: {
+            Button(action: toggleExpansion) {
                 CompactMetricBand(
-                    symbol: module.kind.symbol,
-                    title: module.kind.title,
+                    symbol: module.kind == .network ? "wifi" : module.kind.symbol,
+                    title: module.kind.panelTitle,
                     primaryValue: primaryValue,
-                    caption: compactCaption,
-                    captionTint: compactCaptionTint,
+                    caption: module.kind == .storage && module.isAvailable ? "可用" : nil,
+                    statusTint: warningTint,
+                    statusLabel: warningTint == nil ? nil : "内存压力" + value("压力"),
+                    progressFraction: module.panelProgressFraction,
+                    helpText: module.kind == .storage
+                        ? description + "。可用容量包含系统预计可回收空间"
+                        : (warningTint == nil ? nil : "内存压力" + value("压力")),
                     theme: theme,
-                    tint: tint,
-                    isExpanded: isExpanded,
-                    hasDetails: !details.isEmpty
+                    isExpanded: isExpanded, hasDetails: !module.metrics.isEmpty
                 ) {
-                    integratedVisual
+                    if module.kind == .network {
+                        NetworkTransferSummary(upload: value("上传"), download: value("下载"), theme: theme)
+                    }
                 }
             }
-            .buttonStyle(PanelRowHeaderButtonStyle(tint: tint, isHovered: isHovered))
+            .buttonStyle(PanelRowHeaderButtonStyle(isHovered: isHovered))
+            .accessibilityLabel(description)
             .accessibilityIdentifier("panel.metric.\(module.kind.rawValue)")
             .accessibilityValue(isExpanded ? "已展开" : "已收起")
             .accessibilityHint(isExpanded ? "收起详细指标" : "展开详细指标")
-            .disabled(details.isEmpty)
-            .onHover { hovering in
-                withAnimation(PanelMotion.interaction) {
-                    isHovered = hovering
-                }
-            }
+            .disabled(module.metrics.isEmpty)
+            .onHover { isHovered = $0 }
 
-            if !details.isEmpty {
-                AnchoredDisclosureContent(isExpanded: isExpanded) {
-                    VStack(spacing: 10) {
-                        if let storageVolumes {
-                            StorageVolumeDetailList(volumes: storageVolumes, kind: module.kind, tint: tint, theme: theme)
-                        } else {
-                            MetricDetailContent(module: module, metrics: details, tint: tint, theme: theme)
-                        }
-                        if module.kind == .storage {
-                            Button { StorageWindowPresenter.shared.open() } label: {
-                                HStack {
-                                    Label("分析与清理存储", systemImage: "folder.badge.magnifyingglass")
-                                    Spacer()
-                                    Image(systemName: "arrow.up.forward")
-                                }
-                                .font(.system(size: 11, weight: .medium))
-                                .padding(.vertical, 3)
-                            }
-                            .buttonStyle(.bordered)
-                            .accessibilityIdentifier("storage.openAnalysis")
-                        }
+            AnchoredDisclosureContent(isExpanded: isExpanded) {
+                VStack(spacing: 10) {
+                    MetricDetailContent(module: module, metrics: module.metrics, theme: theme)
+                    if module.kind == .storage {
+                        StorageVolumeDetailList(volumes: parseExternalVolumes(module.context))
+                        storageFooter
                     }
                 }
-                .padding(.horizontal, 10)
-
             }
         }
-        .modifier(IntegratedMetricSurface(theme: theme, isExpanded: isExpanded))
-        .zIndex(isExpanded ? 1 : 0)
     }
 
-    private var primaryValue: String {
-        module.kind == .storage && module.isAvailable ? metricValue("可用") : detail
+    private func value(_ name: String) -> String {
+        module.metrics.first { $0.name == name }?.value ?? "--"
     }
 
-    private var compactCaption: String? {
-        guard module.isAvailable else { return nil }
-        switch module.kind {
-        case .memory:
-            let pressure = metricValue("压力")
-            return module.pressure == .warning || module.pressure == .critical ? "压力" + pressure : nil
-        case .storage: return "可用"
-        default: return nil
-        }
-    }
-
-    private var compactCaptionTint: Color? {
-        guard module.kind == .memory, module.isAvailable else { return nil }
-        switch module.pressure {
-        case .warning: return theme.palette.severityTint(for: .warning)
-        case .critical: return theme.palette.severityTint(for: .critical)
-        default: return nil
-        }
-    }
-
-    @ViewBuilder
-    private var integratedVisual: some View {
-        if module.isAvailable {
-            switch module.kind {
-            case .cpu, .gpu:
-                SparklineChart(samples: samples, tint: tint)
-                    .frame(height: CompactMetricLayout.secondaryHeight)
-                    .accessibilityHidden(true)
-            case .memory:
-                ProgressMeter(value: module.value, tint: tint, theme: theme)
-                    .frame(height: 4)
-                    .accessibilityHidden(true)
-            case .storage:
-                ProgressMeter(value: 100 - module.value, tint: tint, theme: theme)
-                    .frame(height: 4)
-                    .accessibilityHidden(true)
-            default:
-                Color.clear
+    private var storageFooter: some View {
+        VStack(spacing: 8) {
+            PanelDivider()
+            HStack(spacing: 6) {
+                Text([value("格式"), value("状态")].filter { $0 != "--" }.joined(separator: " · "))
+                    .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                Spacer(minLength: 0)
+                Button(action: openStorage) {
+                    Label("分析存储", systemImage: "arrow.up.right")
+                        .font(.system(size: 12))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("分析与清理存储")
+                .accessibilityIdentifier("storage.openAnalysis")
             }
-        } else {
-            Color.clear
         }
-    }
-
-    private var storageVolumes: [StorageVolumeInfo]? {
-        guard module.kind == .storage else {
-            return nil
-        }
-
-        let externalVolumes = parseExternalVolumes(module.context)
-        guard !externalVolumes.isEmpty else {
-            return nil
-        }
-
-        return [systemVolumeInfo] + externalVolumes
-    }
-
-    private var systemVolumeInfo: StorageVolumeInfo {
-        StorageVolumeInfo(
-            id: "system",
-            name: "系统盘",
-            used: metricValue("已用"),
-            free: metricValue("可用"),
-            total: metricValue("总量"),
-            percentage: Int(module.value.rounded()),
-            format: metricValue("格式"),
-            status: metricValue("状态"),
-            isExternal: false
-        )
-    }
-
-    private func metricValue(_ name: String) -> String {
-        details.first { $0.name == name }?.value ?? "--"
     }
 }
 
 struct AnchoredDisclosureContent<Content: View>: View {
     let isExpanded: Bool
-    private let content: Content
+    @ViewBuilder let content: () -> Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var contentHeight: CGFloat = 0
 
-    init(isExpanded: Bool, @ViewBuilder content: () -> Content) {
-        self.isExpanded = isExpanded
-        self.content = content()
+    var body: some View {
+        content()
+            .padding(.bottom, 10)
+            .fixedSize(horizontal: false, vertical: true)
+            // Measure the uncompressed content, independently of its reveal frame.
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                ceil(proxy.size.height)
+            } action: { height in
+                guard height.isFinite, height >= 0, contentHeight != height else { return }
+                var transaction = Transaction()
+                transaction.animation = nil
+                withTransaction(transaction) { contentHeight = height }
+            }
+            .modifier(PanelDisclosureReveal(
+                progress: isExpanded ? 1 : 0, contentHeight: contentHeight
+            ))
+            .animation(reduceMotion ? nil : (isExpanded ? PanelMotion.disclosure : PanelMotion.collapse), value: isExpanded)
+            .allowsHitTesting(isExpanded)
+            .accessibilityHidden(!isExpanded)
+    }
+}
+
+// One system spring drives both the layout and the visible reveal. The host
+// follows that measured layout without starting a second window animation.
+private struct PanelDisclosureReveal: AnimatableModifier {
+    var progress: CGFloat
+    let contentHeight: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        // Preserve spring overshoot in layout so the following rows and native shell
+        // can lift past their resting height and settle together. Only opacity is clamped.
+        let heightFraction = max(0, progress)
+        let visibility = min(1, max(0, progress))
+        content
+            // Clip vertically while leaving room for nested hover glass at both sides.
+            .padding(.horizontal, 10)
+            .frame(height: contentHeight * heightFraction, alignment: .top)
+            .clipped()
+            .padding(.horizontal, -10)
+            .opacity(Double(visibility))
+    }
+}
+
+private struct BatteryMonitorRow: View {
+    let module: MonitorModule
+    let theme: MonitorPanelTheme
+    let isExpanded: Bool
+    let openSettings: () -> Void
+    let toggleExpansion: () -> Void
+    @State private var isHovered = false
+
+    private var hasBattery: Bool { value("类型") == "电池" }
+    private var symbol: String {
+        guard hasBattery else { return "powerplug" }
+        if value("状态") != "电池供电" { return "battery.100percent.bolt" }
+        switch module.value {
+        case 76...100: return "battery.100percent"
+        case 51..<76: return "battery.75percent"
+        case 26..<51: return "battery.50percent"
+        case 11..<26: return "battery.25percent"
+        default: return "battery.0percent"
+        }
     }
 
     var body: some View {
-        // Only the final expanded geometry reaches AppKit. Animating layout
-        // height here would enqueue a native resize for every animation frame.
-        if isExpanded {
-            content
-                .padding(.bottom, 8)
-                .fixedSize(horizontal: false, vertical: true)
-                .transaction { $0.animation = nil }
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Button(action: toggleExpansion) {
+                    HStack(spacing: 10) {
+                        Image(systemName: symbol)
+                            .font(.system(size: 20)).frame(width: 24)
+                            .foregroundStyle(hasBattery && module.isAvailable
+                                             ? theme.palette.severityTint(for: module.severity) : .primary)
+                        Text(hasBattery ? "电池" : "电源").font(.system(size: 13))
+                        PanelMetricReading(value: module.summary, size: 13)
+                        Spacer(minLength: 0)
+                        if isExpanded { PanelDisclosureIndicator(isExpanded: true, theme: theme) }
+                    }
+                    .frame(height: CompactMetricLayout.rowHeight)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PanelRowHeaderButtonStyle(isHovered: isHovered))
+                .onHover { isHovered = $0 }
+                .accessibilityLabel("电源 \(module.summary)，\(value("状态"))")
+                .accessibilityIdentifier("panel.metric.battery")
+                .accessibilityValue(isExpanded ? "已展开" : "已收起")
+                .accessibilityHint(isExpanded ? "收起详细指标" : "展开详细指标")
+                .disabled(module.metrics.isEmpty)
+                PanelToolbar(openSettings: openSettings)
+            }
+            AnchoredDisclosureContent(isExpanded: isExpanded) {
+                MetricDetailContent(module: module, metrics: module.metrics, theme: theme)
+            }
         }
+    }
+
+    private func value(_ name: String) -> String {
+        module.metrics.first { $0.name == name }?.value ?? "--"
     }
 }
 
 private struct StorageVolumeDetailList: View {
     let volumes: [StorageVolumeInfo]
-    let kind: MonitorKind
-    let tint: Color
-    let theme: MonitorPanelTheme
 
     var body: some View {
-        VStack(spacing: 8) {
-            Rectangle()
-                .fill(theme.rowSeparator(for: kind))
-                .frame(height: 1)
-                .padding(.leading, 28)
-
-            VStack(spacing: 8) {
-                ForEach(Array(volumes.enumerated()), id: \.element.id) { index, volume in
-                    if index > 0 {
-                        Rectangle()
-                            .fill(theme.rowSeparator(for: kind).opacity(0.72))
-                            .frame(height: 1)
-                            .padding(.leading, 22)
-                    }
-
-                    StorageVolumeRow(volume: volume, kind: kind, tint: tint, theme: theme)
+        ForEach(volumes) { volume in
+            VStack(alignment: .leading, spacing: 8) {
+                PanelDivider()
+                Label(volume.name, systemImage: volume.symbol)
+                    .font(.system(size: 12)).lineLimit(2)
+                HStack {
+                    volumeStat("已用", volume.used)
+                    volumeStat("可用", volume.free)
+                    volumeStat("总量", volume.total)
                 }
-            }
-            .padding(.leading, 28)
-        }
-    }
-}
-
-private struct StorageVolumeRow: View {
-    let volume: StorageVolumeInfo
-    let kind: MonitorKind
-    let tint: Color
-    let theme: MonitorPanelTheme
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: volume.symbol)
-                .font(.system(size: 11, weight: .semibold))
-                .symbolRenderingMode(.monochrome)
-                .foregroundStyle(tint)
-                .frame(width: 14)
-                .padding(.top, 2)
-
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 8) {
-                    Text(volume.name)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(theme.primaryText)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(volume.name)
-
-                    Spacer(minLength: 8)
-
-                    Text("\(volume.clampedPercentage)%")
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(theme.secondaryText)
-                        .lineLimit(1)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background {
-                            Capsule()
-                                .fill(theme.badgeFill(for: kind))
-                        }
-                }
-
-                if !volume.detailText.isEmpty {
-                    Text(volume.detailText)
-                        .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(theme.captionText)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(volume.detailText)
-                }
-
-                ProgressMeter(value: Double(volume.clampedPercentage), tint: tint, theme: theme)
-                    .frame(height: 3)
-
-                HStack(spacing: 8) {
-                    StorageVolumeStat(label: "已用", value: volume.used, theme: theme)
-                    StorageVolumeStat(label: "可用", value: volume.free, theme: theme)
-                    StorageVolumeStat(label: "总量", value: volume.total, theme: theme)
-                }
+                Text(volume.detailText).font(.system(size: 11)).foregroundStyle(.secondary)
             }
         }
     }
-}
 
-private struct StorageVolumeStat: View {
-    let label: String
-    let value: String
-    let theme: MonitorPanelTheme
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(label)
-                .font(.system(size: 9, weight: .medium))
-                .foregroundStyle(theme.captionText)
-                .lineLimit(1)
-
-            Text(value)
-                .font(.system(size: 10, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(theme.secondaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.78)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    private func volumeStat(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.system(size: 11)).foregroundStyle(.secondary)
+            PanelMetricReading(value: value, size: 12)
+        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -476,273 +349,6 @@ struct StorageVolumeInfo: Identifiable {
             .joined(separator: " · ")
     }
 }
-
-// MARK: - Network Row
-
-private struct NetworkGlassRow: View {
-    let module: MonitorModule
-    let theme: MonitorPanelTheme
-    var isExpanded = false
-    var toggleExpansion: (() -> Void)?
-    @State private var isHovered = false
-
-    private var tint: Color {
-        theme.moduleTint(for: module.kind)
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Button {
-                toggleExpansion?()
-            } label: {
-                CompactMetricBand(
-                    symbol: "wifi",
-                    title: "网络",
-                    primaryValue: "",
-                    theme: theme,
-                    tint: tint,
-                    isExpanded: isExpanded,
-                    hasDetails: !detailMetrics.isEmpty
-                ) {
-                    NetworkTransferSummary(upload: value("上传"), download: value("下载"), theme: theme)
-                }
-            }
-            .buttonStyle(PanelRowHeaderButtonStyle(tint: tint, isHovered: isHovered))
-            .accessibilityIdentifier("panel.metric.\(module.kind.rawValue)")
-            .accessibilityValue(isExpanded ? "已展开" : "已收起")
-            .accessibilityHint(isExpanded ? "收起详细指标" : "展开详细指标")
-            .disabled(detailMetrics.isEmpty)
-            .onHover { hovering in
-                withAnimation(PanelMotion.interaction) {
-                    isHovered = hovering
-                }
-            }
-
-            if !detailMetrics.isEmpty {
-                AnchoredDisclosureContent(isExpanded: isExpanded) {
-                    MetricDetailContent(module: module, metrics: detailMetrics, tint: tint, theme: theme)
-                }
-                .padding(.horizontal, 10)
-
-            }
-        }
-        .modifier(IntegratedMetricSurface(theme: theme, isExpanded: isExpanded))
-        .zIndex(isExpanded ? 1 : 0)
-    }
-
-    private var detailMetrics: [MonitorMetric] {
-        module.metrics.filter { metric in
-            !["上传", "下载"].contains(metric.name)
-        }
-    }
-
-    private func value(_ name: String) -> String {
-        module.metrics.first { $0.name == name }?.value ?? "--"
-    }
-}
-
-// MARK: - Battery Row
-
-private struct BatteryGlassRow: View {
-    let module: MonitorModule
-    let theme: MonitorPanelTheme
-    var isExpanded = false
-    var toggleExpansion: (() -> Void)?
-    @State private var isHovered = false
-
-    private var tint: Color {
-        theme.moduleTint(for: module.kind)
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Button {
-                if !detailMetrics.isEmpty {
-                    toggleExpansion?()
-                }
-            } label: {
-                CompactMetricBand(
-                    symbol: powerSymbol,
-                    title: "电源",
-                    primaryValue: module.summary,
-                    theme: theme,
-                    tint: tint,
-                    isExpanded: isExpanded,
-                    hasDetails: !detailMetrics.isEmpty
-                ) {
-                    if hasBattery && module.isAvailable {
-                        HStack(spacing: 6) {
-                            if isConnectedToPower {
-                                Image(systemName: "powerplug.fill")
-                                    .font(.system(size: 9))
-                                    .foregroundStyle(theme.captionText)
-                                    .accessibilityLabel(value("状态"))
-                            }
-                            ProgressMeter(value: module.value, tint: tint, theme: theme)
-                                .frame(height: 3)
-                                .accessibilityHidden(true)
-                        }
-                    } else {
-                        Color.clear
-                    }
-                }
-            }
-            .buttonStyle(PanelRowHeaderButtonStyle(tint: tint, isHovered: isHovered))
-            .accessibilityIdentifier("panel.metric.\(module.kind.rawValue)")
-            .accessibilityValue(isExpanded ? "已展开" : "已收起")
-            .accessibilityHint(isExpanded ? "收起详细指标" : "展开详细指标")
-            .disabled(detailMetrics.isEmpty)
-            .onHover { hovering in
-                withAnimation(PanelMotion.interaction) {
-                    isHovered = hovering
-                }
-            }
-
-            if !detailMetrics.isEmpty {
-                AnchoredDisclosureContent(isExpanded: isExpanded) {
-                    MetricDetailContent(module: module, metrics: detailMetrics, tint: tint, theme: theme)
-                }
-                .padding(.horizontal, 10)
-
-            }
-        }
-        .modifier(IntegratedMetricSurface(theme: theme, isExpanded: isExpanded))
-        .zIndex(isExpanded ? 1 : 0)
-    }
-
-    private var hasBattery: Bool {
-        value("类型") == "电池"
-    }
-
-    private var isCharging: Bool {
-        value("状态") == "充电中"
-    }
-
-    private var powerSymbol: String {
-        guard hasBattery else {
-            return "powerplug"
-        }
-        if isCharging {
-            return "battery.100percent.bolt"
-        }
-        switch module.value {
-        case 76...100:
-            return "battery.100percent"
-        case 51..<76:
-            return "battery.75percent"
-        case 26..<51:
-            return "battery.50percent"
-        case 11..<26:
-            return "battery.25percent"
-        default:
-            return "battery.0percent"
-        }
-    }
-
-    private var detailMetrics: [MonitorMetric] {
-        let names: [String]
-        if hasBattery {
-            names = isConnectedToPower
-                ? ["状态", "剩余时间", "适配器", "充电功率", "功耗", "电池功耗", "健康度", "循环数", "最大容量", "设计容量", "温度", "热状态"]
-                : ["状态", "剩余时间", "功耗", "电池功耗", "健康度", "循环数", "最大容量", "设计容量", "温度", "热状态"]
-        } else {
-            names = ["状态", "适配器", "功耗", "热状态"]
-        }
-
-        return names.compactMap { name in
-            guard let metric = module.metrics.first(where: { $0.name == name }) else {
-                return nil
-            }
-            return metric
-        }
-    }
-
-    private func value(_ name: String) -> String {
-        module.metrics.first { $0.name == name }?.value ?? "--"
-    }
-
-    private var isConnectedToPower: Bool {
-        value("状态") != "电池供电"
-    }
-}
-
-// MARK: - Transparent Window Background
-
-private struct TransparentWindowBackground: NSViewRepresentable {
-    let colorSchemeOverride: ColorScheme?
-
-    func makeNSView(context: Context) -> NSView {
-        let nsView = TransparentBackgroundView()
-        nsView.apply(colorSchemeOverride: colorSchemeOverride)
-        return nsView
-    }
-
-    func updateNSView(_ nsView: NSView, context: Context) {
-        guard let nsView = nsView as? TransparentBackgroundView else {
-            return
-        }
-
-        nsView.apply(colorSchemeOverride: colorSchemeOverride)
-    }
-}
-
-private final class TransparentBackgroundView: NSView {
-    private weak var configuredWindow: NSWindow?
-    private var appliedAppearanceName: NSAppearance.Name?
-    private var currentColorSchemeOverride: ColorScheme?
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-
-        guard let window else { return }
-        configure(window)
-
-        apply(colorSchemeOverride: currentColorSchemeOverride)
-    }
-
-    func apply(colorSchemeOverride: ColorScheme?) {
-        currentColorSchemeOverride = colorSchemeOverride
-
-        guard let window else { return }
-        configure(window)
-
-        guard let colorSchemeOverride else {
-            guard appliedAppearanceName != nil else { return }
-            appliedAppearanceName = nil
-            window.appearance = nil
-            window.contentView?.appearance = nil
-            return
-        }
-
-        let appearanceName: NSAppearance.Name = colorSchemeOverride == .dark ? .darkAqua : .aqua
-        guard appliedAppearanceName != appearanceName else { return }
-
-        appliedAppearanceName = appearanceName
-        let appearance = NSAppearance(named: appearanceName)
-        window.appearance = appearance
-        window.contentView?.appearance = appearance
-    }
-
-    private func configure(_ window: NSWindow) {
-        guard configuredWindow !== window else { return }
-        configuredWindow = window
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.contentView?.wantsLayer = true
-        window.contentView?.layer?.backgroundColor = NSColor.clear.cgColor
-        window.contentView?.superview?.wantsLayer = true
-        window.contentView?.superview?.layer?.backgroundColor = NSColor.clear.cgColor
-
-        var parent = superview
-        while let current = parent {
-            current.wantsLayer = true
-            current.layer?.backgroundColor = NSColor.clear.cgColor
-            parent = current.superview
-        }
-    }
-}
-
-// MARK: - External Volumes
 
 private func parseExternalVolumes(_ context: String?) -> [StorageVolumeInfo] {
     guard let context, let data = context.data(using: .utf8) else {
@@ -799,115 +405,149 @@ private func parseLegacyExternalVolumes(_ context: String) -> [StorageVolumeInfo
     }
 }
 
-struct IntegratedMetricSurface: ViewModifier {
-    let theme: MonitorPanelTheme
-    let isExpanded: Bool
 
-    func body(content: Content) -> some View {
-        content
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(theme.palette.surfaceBorder.opacity(0.6))
-                    .frame(height: 0.5)
-                    .padding(.leading, 44)
-                    .padding(.trailing, 10)
-                    .allowsHitTesting(false)
-            }
+struct PanelDivider: View {
+    @Environment(\.colorSchemeContrast) private var contrast
+    var body: some View {
+        Rectangle().fill(Color.primary.opacity(contrast == .increased ? 0.4 : 0.14))
+            .frame(height: 1).accessibilityHidden(true)
+    }
+}
+
+struct PanelVerticalDivider: View {
+    @Environment(\.colorSchemeContrast) private var contrast
+    var body: some View {
+        Rectangle().fill(Color.primary.opacity(contrast == .increased ? 0.4 : 0.24))
+            .frame(width: 0.5).accessibilityHidden(true)
     }
 }
 
 struct PanelDisclosureIndicator: View {
     let isExpanded: Bool
     let theme: MonitorPanelTheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Image(systemName: "chevron.down")
-            .font(.system(size: 8, weight: .medium))
-            .foregroundStyle(theme.captionText)
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(.secondary)
             .frame(width: 10, height: 18)
             .rotationEffect(.degrees(isExpanded ? 0 : -90))
-            .opacity(isExpanded ? 0.95 : 0.62)
-            .animation(PanelMotion.symbol, value: isExpanded)
+            .animation(reduceMotion ? nil : (isExpanded ? PanelMotion.symbol : PanelMotion.collapse), value: isExpanded)
     }
 }
 
 struct PanelRowHeaderButtonStyle: ButtonStyle {
-    let tint: Color
-    let isHovered: Bool
+    var isHovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .contentShape(RoundedRectangle(cornerRadius: MonitorConstants.rowCornerRadius, style: .continuous))
-            .background {
-                RoundedRectangle(cornerRadius: MonitorConstants.rowCornerRadius - 2, style: .continuous)
-                    .fill(Color.primary.opacity(configuration.isPressed ? 0.08 : (isHovered ? 0.04 : 0)))
+            .foregroundStyle(.primary)
+            // Extend the material, not the text columns or the button's hit region.
+            .padding(.horizontal, 10)
+            .modifier(PanelHoverGlass(isActive: isHovered || configuration.isPressed))
+            .padding(.horizontal, -10)
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .animation(reduceMotion ? nil : PanelMotion.interaction, value: configuration.isPressed)
+            .animation(reduceMotion ? nil : PanelMotion.interaction, value: isHovered)
+    }
+}
+
+private struct PanelHoverGlass: ViewModifier {
+    let isActive: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+    }
+
+    func body(content: Content) -> some View {
+        Group {
+            if reduceTransparency {
+                content.background {
+                    if isActive { shape.fill(Color(nsColor: .controlBackgroundColor)) }
+                }
+            } else if #available(macOS 26.0, *) {
+                // Glass affects the complete control, including its adaptive
+                // foreground treatment; it is absent while the row is idle.
+                content.glassEffect(isActive ? .regular.interactive(!reduceMotion) : .identity, in: shape)
+            } else {
+                content.background {
+                    if isActive { shape.fill(.ultraThinMaterial) }
+                }
             }
-            .animation(PanelMotion.interaction, value: configuration.isPressed)
-            .animation(PanelMotion.interaction, value: isHovered)
-    }
-}
-
-private struct PanelFooterActionButton: View {
-    let title: String
-    let systemImage: String
-    let theme: MonitorPanelTheme
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Label(title, systemImage: systemImage)
-                .labelStyle(.iconOnly)
-                .frame(width: 24, height: 22)
         }
-        .buttonStyle(.borderless)
-        .controlSize(.small)
-        .foregroundStyle(.secondary)
-        .accessibilityLabel(title)
-        .help(title)
+        .overlay {
+            if isActive && (contrast == .increased || reduceTransparency) {
+                shape.strokeBorder(Color.primary.opacity(0.35), lineWidth: 0.5)
+                    .allowsHitTesting(false)
+            }
+        }
     }
 }
 
-// MARK: - Theme
+private struct PanelToolbar: View {
+    let openSettings: () -> Void
+    var body: some View {
+        HStack(spacing: 8) {
+            PanelVerticalDivider().frame(height: 17)
+            action("活动监视器", "waveform.path.ecg", SystemAppActions.openActivityMonitor)
+            PanelVerticalDivider().frame(height: 17)
+            action("设置", "gearshape", openSettings)
+        }
+        .fixedSize()
+    }
+
+    private func action(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 17))
+                .frame(width: 25, height: 30).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(title).accessibilityLabel(title)
+    }
+}
 
 struct MonitorPanelTheme {
     let palette: MonitorPalette
+    var primaryText: Color { palette.primaryText }
+    var valueText: Color { palette.valueText }
+    var secondaryText: Color { palette.secondaryText }
+    var captionText: Color { palette.captionText }
+    var trackFill: Color { palette.trackFill }
+}
 
-    var primaryText: Color {
-        palette.primaryText
-    }
+#Preview("Long readings · light") {
+    VStack(spacing: 0) {
+        MonitorMetricRow(module: MonitorModule(kind: .storage, value: 91, summary: "91%",
+            metrics: [MonitorMetric(name: "可用", value: "1024.24 GB")], samples: []),
+            theme: MonitorPanelTheme(palette: MonitorPalette(preference: .balanced, colorScheme: .light)),
+            isExpanded: false, openStorage: {}, toggleExpansion: {})
+        MonitorMetricRow(module: MonitorModule(kind: .network, value: 50, summary: "",
+            metrics: [MonitorMetric(name: "上传", value: "1023 KB/s"), MonitorMetric(name: "下载", value: "999.9 MB/s")], samples: []),
+            theme: MonitorPanelTheme(palette: MonitorPalette(preference: .balanced, colorScheme: .light)),
+            isExpanded: false, openStorage: {}, toggleExpansion: {})
+    }.padding(16).frame(width: 320).preferredColorScheme(.light)
+}
 
-    var valueText: Color {
-        palette.valueText
-    }
+#Preview("Unavailable · dark") {
+    MonitorMetricRow(module: .placeholder(kind: .cpu),
+        theme: MonitorPanelTheme(palette: MonitorPalette(preference: .vibrant, colorScheme: .dark)),
+        isExpanded: false, openStorage: {}, toggleExpansion: {})
+        .padding(16).frame(width: 320).preferredColorScheme(.dark)
+}
 
-    var secondaryText: Color {
-        palette.secondaryText
-    }
-
-    var captionText: Color {
-        palette.captionText
-    }
-
-    var trackFill: Color {
-        palette.trackFill
-    }
-
-    func liveDot(for loadLevel: ComputeLoadLevel) -> Color {
-        palette.liveDot(for: loadLevel)
-    }
-
-    func moduleTint(for kind: MonitorKind) -> Color {
-        palette.moduleTint(for: kind)
-    }
-
-    func rowGlassTint(for kind: MonitorKind) -> Color {
-        palette.rowGlassTint(for: kind)
-    }
-
-    func rowSeparator(for kind: MonitorKind) -> Color {
-        palette.rowSeparator(for: kind)
-    }
-
-    func badgeFill(for kind: MonitorKind) -> Color {
-        palette.badgeFill(for: kind)
-    }
+#Preview("Long GPU name and address") {
+    VStack {
+        MetricDetailContent(module: MonitorModule(kind: .gpu, value: 25, summary: "25%", metrics: [], samples: []),
+            metrics: [MonitorMetric(name: "型号", value: "Apple Silicon GPU with a long external device description"),
+                      MonitorMetric(name: "GPU内存", value: "1024 MB"), MonitorMetric(name: "已分配", value: "2048 MB")],
+            theme: MonitorPanelTheme(palette: MonitorPalette(preference: .balanced, colorScheme: .light)))
+        MetricDetailContent(module: MonitorModule(kind: .network, value: 0, summary: "--", metrics: [], samples: []),
+            metrics: [MonitorMetric(name: "本地 IP", value: "fe80::1234:5678:abcd:ef01%en0 · 192.168.100.123")],
+            theme: MonitorPanelTheme(palette: MonitorPalette(preference: .balanced, colorScheme: .light)))
+    }.padding(16).frame(width: 320)
 }

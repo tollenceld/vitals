@@ -1,39 +1,7 @@
-## ADDED Requirements
+## Requirements
 
-### Requirement: Color scheme setting
-The settings window SHALL provide a monitor panel color scheme setting in the General Appearance section.
+### Requirement: Neutral Adaptive Panel
+The monitor popover and Direct display-control section SHALL use neutral semantic foregrounds, separators and progress lines. Legacy Balanced and Vibrant preferences SHALL NOT tint their surfaces, symbols or readings. Semantic warning colors MAY identify genuine memory pressure or battery warnings.
 
-#### Scenario: Settings appearance section renders
-- **WHEN** the user opens Settings and views the General pane
-- **THEN** the Appearance section includes a color scheme control
-- **AND** the available options include Balanced and Vibrant.
-
-### Requirement: Balanced default
-The app SHALL use the Balanced color scheme when no color scheme preference has been stored.
-
-#### Scenario: First launch without stored color scheme
-- **WHEN** the app starts and no color scheme preference exists in user defaults
-- **THEN** the selected monitor panel color scheme is Balanced.
-
-### Requirement: Persisted color scheme selection
-The app SHALL persist the selected monitor panel color scheme.
-
-#### Scenario: User changes color scheme
-- **WHEN** the user selects Vibrant in Settings
-- **THEN** the selection is saved
-- **AND** the monitor panel uses the Vibrant color scheme.
-
-#### Scenario: App relaunches after color scheme change
-- **WHEN** the app starts after the user previously selected Vibrant
-- **THEN** the selected monitor panel color scheme remains Vibrant.
-
-### Requirement: Separate from light and dark appearance
-The monitor panel color scheme setting SHALL be independent from the existing light and dark appearance setting.
-
-#### Scenario: User changes color scheme only
-- **WHEN** the user changes the color scheme setting
-- **THEN** the existing theme preference remains unchanged.
-
-#### Scenario: User changes theme preference only
-- **WHEN** the user changes the light and dark theme preference
-- **THEN** the selected monitor panel color scheme remains unchanged.
+### Requirement: Settings Compatibility
+Settings SHALL omit the former color-scheme selector. The stored color-scheme key and existing decoding SHALL remain for compatibility without altering saved values. The separate system/light/dark theme selector SHALL continue to work and persist independently. Native glass and fallback material SHALL adapt to appearance and desktop content rather than use fixed colored backgrounds.

@@ -28,6 +28,12 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             archive
 
+      # Ad-hoc signing provides bundle integrity, not Developer ID trust or notarization.
+      - name: Ad-hoc sign local-distribution app
+        run: |
+          codesign --force --deep --sign - build/Vitals.xcarchive/Products/Applications/Vitals.app
+          codesign --verify --deep --strict build/Vitals.xcarchive/Products/Applications/Vitals.app
+
       - name: Package .dmg
         run: |
           mkdir -p dmg-temp

@@ -35,6 +35,47 @@ enum MenuBarStatusItemIcon {
         return image
     }
 
+    static func image(darkMode: Bool, systemMetrics: MenuBarSystemMetrics, quotaRings: [QuotaRing]) -> NSImage {
+        let size = NSSize(width: quotaRings.isEmpty ? 24 : 52, height: 22)
+        let image = NSImage(size: size)
+        image.lockFocus()
+        drawSystemGauge(systemMetrics, in: NSRect(x: 0, y: 0, width: 24, height: 22), darkMode: darkMode)
+        if quotaRings.count == 1, let ring = quotaRings.first {
+            let window = ring.remainingPercent.map {
+                CodexQuotaWindowDisplay(label: "", usedPercent: 100 - $0, windowDurationMins: 10080, resetsAt: nil)
+            }
+            drawQuotaGauge(CodexQuotaGaugeState(role: .weekly, window: window),
+                           in: NSRect(x: 28, y: 0, width: 24, height: 22),
+                           accentColor: ring.provider == .codex ? quotaGreen(darkMode: darkMode) : gpuBlue(darkMode: darkMode),
+                           darkMode: darkMode)
+        } else {
+            for (index, ring) in quotaRings.enumerated() {
+                let center = NSPoint(x: 40, y: 10.2)
+                let radius = 9.35 - CGFloat(index) * 3
+                let ink = darkMode ? NSColor.white : NSColor.black
+                let track = NSBezierPath()
+                track.appendArc(withCenter: center, radius: radius, startAngle: 214, endAngle: -34, clockwise: true)
+                track.lineWidth = 1.5
+                track.lineCapStyle = .round
+                if ring.remainingPercent == nil { track.setLineDash([1.5, 2], count: 2, phase: 0) }
+                ink.withAlphaComponent(ring.remainingPercent == nil ? 0.5 : 0.2).setStroke()
+                track.stroke()
+                if let value = ring.remainingPercent, value > 0 {
+                    let arc = NSBezierPath()
+                    arc.appendArc(withCenter: center, radius: radius, startAngle: 214,
+                                  endAngle: 214 - 248 * CGFloat(min(100, value)) / 100, clockwise: true)
+                    arc.lineWidth = 1.5
+                    arc.lineCapStyle = .round
+                    (ring.provider == .codex ? quotaGreen(darkMode: darkMode) : gpuBlue(darkMode: darkMode)).setStroke()
+                    arc.stroke()
+                }
+            }
+        }
+        image.unlockFocus()
+        image.isTemplate = false
+        return image
+    }
+
     static func quotaGaugeForMenuBar(_ gauges: [CodexQuotaGaugeState]) -> CodexQuotaGaugeState {
         gauges.first { $0.role == .weekly } ?? CodexQuotaGaugeState(role: .weekly)
     }
@@ -169,6 +210,7 @@ enum MenuBarStatusItemIcon {
             endAngle: arcStartAngle - arcSweep,
             clockwise: true
         )
+        if gauge.remainingPercent == nil { track.setLineDash([1.5, 2], count: 2, phase: 0) }
         track.lineWidth = lineWidth
         track.lineCapStyle = .round
         ink.withAlphaComponent(darkMode ? 0.26 : 0.18).setStroke()

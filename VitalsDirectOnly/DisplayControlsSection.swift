@@ -33,17 +33,11 @@ struct DisplayControlsSection: View {
                     title: "显示器",
                     primaryValue: summary(for: visibleDisplays, hasControls: hasControls),
                     theme: MonitorPanelTheme(palette: palette),
-                    tint: tint,
                     isExpanded: isExpanded,
                     hasDetails: true
-                ) {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.system(size: 12))
-                        .foregroundStyle(palette.captionText)
-                        .accessibilityLabel(hasControls ? "显示器控制" : "设置中未启用控制项")
-                }
+                ) { EmptyView() }
             }
-            .buttonStyle(PanelRowHeaderButtonStyle(tint: tint, isHovered: isHovered))
+            .buttonStyle(PanelRowHeaderButtonStyle(isHovered: isHovered))
             .onHover { hovering in
                 withAnimation(PanelMotion.interaction) {
                     isHovered = hovering
@@ -60,14 +54,11 @@ struct DisplayControlsSection: View {
                     palette: palette,
                     tint: tint
                 )
-                .padding(.horizontal, 10)
             }
         }
         .onAppear {
             controller.refreshAsync()
         }
-        .modifier(IntegratedMetricSurface(theme: MonitorPanelTheme(palette: palette), isExpanded: isExpanded))
-        .zIndex(isExpanded ? 1 : 0)
     }
 
     @ViewBuilder
@@ -86,15 +77,13 @@ struct DisplayControlsSection: View {
                 Rectangle()
                     .fill(palette.displaySeparator)
                     .frame(height: 1)
-                    .padding(.leading, 28)
 
                 ForEach(Array(visibleDisplays.enumerated()), id: \.element.id) { index, display in
                     if index > 0 {
                         Rectangle()
                             .fill(palette.displaySeparator.opacity(0.72))
                             .frame(height: 1)
-                            .padding(.leading, 28)
-                    }
+                            }
 
                     DisplayControlGroup(
                         display: display,
@@ -140,7 +129,7 @@ private struct DisplayControlGroup: View {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 8) {
                     Text(display.name)
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.system(size: 12))
                         .foregroundStyle(palette.primaryText)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -149,15 +138,9 @@ private struct DisplayControlGroup: View {
                     Spacer(minLength: 8)
 
                     Text(display.isBuiltIn ? "内置" : "外接")
-                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .font(.system(size: 11))
                         .foregroundStyle(palette.secondaryText)
                         .lineLimit(1)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background {
-                            Capsule()
-                                .fill(palette.displayBadgeFill)
-                        }
                 }
 
                 VStack(spacing: 7) {
@@ -196,7 +179,6 @@ private struct DisplayControlGroup: View {
                 }
             }
         }
-        .padding(.leading, 28)
     }
 
     private func binding(for control: DisplayControlKind) -> Binding<Double> {
@@ -218,13 +200,13 @@ private struct DisplayControlSlider: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: systemImage)
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: 12))
                 .symbolRenderingMode(.monochrome)
                 .foregroundStyle(isEnabled ? tint : palette.captionText)
                 .frame(width: 14)
 
             Text(label)
-                .font(.system(size: 10, weight: .medium))
+                .font(.system(size: 11))
                 .foregroundStyle(isEnabled ? palette.secondaryText : palette.captionText)
                 .frame(width: 34, alignment: .leading)
 
@@ -240,7 +222,7 @@ private struct DisplayControlSlider: View {
                     Text("--")
                 }
             }
-            .font(.system(size: 10, weight: .semibold, design: .rounded))
+            .font(.system(size: 11))
             .monospacedDigit()
             .foregroundStyle(isEnabled ? palette.secondaryText : palette.captionText)
             .frame(width: 34, alignment: .trailing)
@@ -258,14 +240,12 @@ private struct DisplayEmptyState: View {
             Rectangle()
                 .fill(palette.displaySeparator)
                 .frame(height: 1)
-                .padding(.leading, 28)
 
             Text(text)
-                .font(.system(size: 10, weight: .medium))
+                .font(.system(size: 11))
                 .foregroundStyle(palette.captionText)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 28)
-        }
+                }
     }
 }
 

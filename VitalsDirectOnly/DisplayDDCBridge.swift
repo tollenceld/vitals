@@ -1,3 +1,5 @@
+// Direct-only undocumented macOS display transport; see docs/API_AUDIT.md.
+// Upstream display-control notice: Vitals/Resources/ThirdPartyNotices.txt.
 import CoreGraphics
 import Foundation
 import IOKit

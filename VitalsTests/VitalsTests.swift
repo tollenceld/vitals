@@ -3,13 +3,53 @@ import Testing
 @testable import Vitals
 
 struct VitalsTests {
+    @Test func panelProgressUsesUsagePercentagesWithoutRepeatingBatteryCharge() {
+        for kind in [MonitorKind.cpu, .gpu, .memory] {
+            let module = MonitorModule(kind: kind, value: 75, summary: "75%", metrics: [], samples: [])
+            #expect(module.panelProgressFraction == 0.75)
+        }
+        let storage = MonitorModule(kind: .storage, value: 75, summary: "75%", metrics: [], samples: [])
+        #expect(storage.panelProgressFraction == nil)
+        #if DIRECT_DISTRIBUTION
+        let fan = MonitorModule(kind: .fan, value: 75, summary: "2000 RPM", metrics: [], samples: [])
+        #expect(fan.panelProgressFraction == nil)
+        #endif
+        let battery = MonitorModule(kind: .battery, value: 88, summary: "88%",
+                                    metrics: [MonitorMetric(name: "类型", value: "电池")], samples: [])
+        #expect(battery.panelProgressFraction == nil)
+        let network = MonitorModule(kind: .network, value: 88, summary: "1 MB/s", metrics: [], samples: [])
+        #expect(network.panelProgressFraction == nil)
+        let externalPower = MonitorModule(kind: .battery, value: 100, summary: "外接电源",
+                                          metrics: [MonitorMetric(name: "类型", value: "外接电源")], samples: [])
+        #expect(externalPower.panelProgressFraction == nil)
+    }
+
+    @Test func panelProgressRejectsUnavailableAndNonfiniteReadingsAndBoundsValidValues() {
+        var module = MonitorModule(kind: .cpu, value: 0, summary: "0%", metrics: [], samples: [])
+        for (value, fraction) in [(0.0, 0.0), (-10, 0), (50, 0.5), (100, 1), (140, 1)] {
+            module.value = value
+            #expect(module.panelProgressFraction == fraction)
+        }
+        for value in [Double.nan, .infinity, -.infinity] {
+            module.value = value
+            #expect(module.panelProgressFraction == nil)
+        }
+        module.value = 50
+        module.isAvailable = false
+        #expect(module.panelProgressFraction == nil)
+    }
+
     @Test func panelViewportFitsSmallScreensAndVisibleModuleConfigurations() {
         let compact = MonitorConstants.panelHeight(moduleCount: 6, includesDisplayControls: false, availableHeight: 900)
-        #expect(compact == 276)
-        #expect(MonitorConstants.panelHeight(moduleCount: 7, includesDisplayControls: true, availableHeight: 900) == 356)
+        #expect(compact == 310)
+        #expect(MonitorConstants.panelHeight(moduleCount: 7, includesDisplayControls: true, availableHeight: 900) == 394)
         #expect(MonitorConstants.panelHeight(moduleCount: 7, includesDisplayControls: true, availableHeight: 300) == 300)
         #expect(MonitorConstants.panelHeight(moduleCount: 0, includesDisplayControls: false, availableHeight: 900) == 100)
         #expect(MonitorConstants.panelHeight(moduleCount: 0, includesDisplayControls: true, availableHeight: 900) == 100)
+        #expect(MonitorConstants.panelHeight(moduleCount: 5, includesDisplayControls: false, availableHeight: 900,
+                                             includesBattery: false) == 310)
+        #expect(MonitorConstants.panelHeight(moduleCount: 5, includesDisplayControls: false, availableHeight: 900,
+                                             includesBattery: true) == 268)
     }
 
     @Test func expandedPanelUsesContentHeightUntilItReachesTheScreenEdge() {
@@ -412,36 +452,6 @@ struct VitalsTests {
         #expect(snapshot.menuBarGauges.map(\.remainingPercent) == [90, 80])
     }
 #endif
-
-    @Test func codexSessionQuotaFetcherTracksOfficialLocalEvents() async throws {
-        let sessionsURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("VitalsTests.CodexSessions.\(UUID().uuidString)", isDirectory: true)
-        let dayURL = sessionsURL.appendingPathComponent("2026/08/01", isDirectory: true)
-        let sessionURL = dayURL.appendingPathComponent("rollout.jsonl")
-        try FileManager.default.createDirectory(at: dayURL, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: sessionsURL) }
-
-        func event(usedPercent: Int) -> String {
-            """
-            {"timestamp":"2026-08-01T11:25:40.567Z","type":"event_msg","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","primary":{"used_percent":\(usedPercent),"window_minutes":10080,"resets_at":1786168483},"secondary":null,"plan_type":"plus","credits":{"has_credits":true,"unlimited":false,"balance":"8.25"},"individual_limit":null,"rate_limit_reached_type":null,"spend_control_reached":false}}}
-            """
-        }
-
-        try event(usedPercent: 9).write(to: sessionURL, atomically: true, encoding: .utf8)
-        let client = CodexSessionQuotaClient(sessionsURL: sessionsURL)
-        let firstSnapshot = try await client.fetchSnapshot()
-        #expect(firstSnapshot.menuBarGauges.map(\.remainingPercent) == [nil, 91])
-        #expect(firstSnapshot.credits?.balance == "8.25")
-        #expect(firstSnapshot.spendControlReached == false)
-
-        try event(usedPercent: 12).write(to: sessionURL, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes(
-            [.modificationDate: Date().addingTimeInterval(2)],
-            ofItemAtPath: sessionURL.path
-        )
-        let updatedSnapshot = try await client.fetchSnapshot()
-        #expect(updatedSnapshot.menuBarGauges.map(\.remainingPercent) == [nil, 88])
-    }
 
     @Test func monitorColorSchemeDefaultsToBalanced() {
         let defaults = UserDefaults(suiteName: "VitalsTests.colorScheme.default")!

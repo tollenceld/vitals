@@ -55,7 +55,7 @@ struct StorageAnalysisTests {
     }
 
     @MainActor
-    @Test func reviewedCleanupRefreshesTheMapAndLeavesOtherFilesUntouched() async throws {
+    @Test func reviewedCleanupRefreshesTheListAndLeavesOtherFilesUntouched() async throws {
         let root = try fixture()
         defer { try? FileManager.default.removeItem(at: root) }
         let selected = try write("selected.bin", size: 10, in: root)
@@ -109,24 +109,51 @@ struct StorageAnalysisTests {
         #expect(!scan.isIncomplete)
     }
 
-    @Test func sunburstPreservesParentChildSizeProportions() throws {
+    @Test func directorySignatureIsStableAndComplete() throws {
         let root = try fixture()
         defer { try? FileManager.default.removeItem(at: root) }
-        let folder = root.appendingPathComponent("A", isDirectory: true)
+        let folder = root.appendingPathComponent("folder", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        _ = try write("large.bin", size: 75, in: folder)
-        _ = try write("small.bin", size: 25, in: folder)
-        _ = try write("B.bin", size: 100, in: root)
+        _ = try write("payload.bin", size: 75, in: folder)
+        let first = try StorageAnalysisService.scan(root: root)
+        let second = try StorageAnalysisService.scan(root: root)
+        #expect(first.rootSignature == second.rootSignature)
+        #expect(first.rootSignature.entryCount == 2)
+        let item = try #require(first.items[folder])
+        #expect(item.directorySignature?.entryCount == 1)
+        try StorageAnalysisService.validateForTrash(item, root: root)
+    }
+
+    @Test func cleanupRejectsNestedChangesEvenWhenSelectedDirectoryTimestampIsUnchanged() throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appendingPathComponent("folder", isDirectory: true)
+        let nested = folder.appendingPathComponent("nested", isDirectory: true)
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        _ = try write("payload.bin", size: 10, in: nested)
         let scan = try StorageAnalysisService.scan(root: root)
-        let segments = StorageMapSegment.build(snapshot: scan, directory: root)
-        let parents = segments.filter { $0.depth == 0 }
-        let children = segments.filter { $0.depth == 1 }
-        #expect(parents.count == 2)
-        #expect(children.count == 2)
-        #expect(abs(parents[0].endAngle - parents[0].startAngle - Double.pi) < 0.0001)
-        #expect(abs((children[0].endAngle - children[0].startAngle) / Double.pi - 0.75) < 0.0001)
-        #expect(children.allSatisfy { $0.colorIndex == parents[0].colorIndex })
-        #expect(segments.allSatisfy { $0.endAngle > $0.startAngle })
+        let item = try #require(scan.items[folder])
+        _ = try write("payload.bin", size: 20, in: nested)
+        // File content changes need not update any ancestor's modification date.
+        #expect(try StorageAnalysisService.identity(at: folder) == item.identity)
+        #expect(throws: StorageAnalysisError.self) { try StorageAnalysisService.validateForTrash(item, root: root) }
+    }
+
+    @Test func timeLimitProducesExplicitlyPartialResults() throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        _ = try write("file.bin", size: 10, in: root)
+        let scan = try StorageAnalysisService.scan(root: root, timeLimit: 0)
+        #expect(scan.reachedLimit)
+        #expect(scan.isIncomplete)
+        #expect(scan.inspectedCount == 0)
+    }
+
+    @MainActor @Test func analysisStartsOnlyAfterAnExplicitRequest() {
+        let store = StorageAnalysisStore()
+        #expect(store.snapshot == nil)
+        #expect(!store.isScanning)
+        #expect(store.collector.isEmpty)
     }
 
     @Test func scanDoesNotFollowSymbolicLinksOutsideSelectedFolder() throws {

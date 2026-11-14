@@ -571,25 +571,27 @@ nonisolated struct CodexAppServerQuotaClient: CodexQuotaFetching, CodexQuotaStre
     nonisolated func fetchSnapshot() async throws -> CodexQuotaSnapshot {
         let resolvedExecutableURL = executableURL ?? Self.defaultExecutableURL()
 
-        guard let resolvedExecutableURL else {
+        guard let resolvedExecutableURL, Self.isUsableExecutable(resolvedExecutableURL) else {
             throw CodexQuotaError.codexExecutableNotFound
         }
 
-        let response = try await Task.detached(priority: .utility) {
-            try Self.fetchRateLimits(
-                executableURL: resolvedExecutableURL,
-                timeout: timeout
-            )
-        }.value
-
-        return CodexQuotaSnapshot(response: response)
+        let cancellation = CodexRequestCancellation()
+        return try await withTaskCancellationHandler {
+            let response = try await Task.detached(priority: .utility) {
+                try Self.fetchRateLimits(executableURL: resolvedExecutableURL, timeout: timeout, cancellation: cancellation)
+            }.value
+            try Task.checkCancellation()
+            return CodexQuotaSnapshot(response: response)
+        } onCancel: {
+            cancellation.cancel()
+        }
     }
 
     nonisolated func snapshotStream() -> AsyncThrowingStream<CodexQuotaSnapshot, Error> {
         AsyncThrowingStream { continuation in
             let resolvedExecutableURL = executableURL ?? Self.defaultExecutableURL()
 
-            guard let resolvedExecutableURL else {
+            guard let resolvedExecutableURL, Self.isUsableExecutable(resolvedExecutableURL) else {
                 continuation.finish(throwing: CodexQuotaError.codexExecutableNotFound)
                 return
             }
@@ -612,25 +614,37 @@ nonisolated struct CodexAppServerQuotaClient: CodexQuotaFetching, CodexQuotaStre
         }
     }
 
-    nonisolated static func defaultExecutableURL() -> URL? {
-        let fileManager = FileManager.default
-        let candidatePaths = [
-            "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
-            "/Applications/Codex.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
-            "/Applications/ChatGPT.app/Contents/Resources/codex",
-            "/Applications/Codex.app/Contents/Resources/codex",
-            "/opt/homebrew/bin/codex",
-            "/usr/local/bin/codex"
+    nonisolated static func executableCandidates(applicationDirectories: [URL]) -> [URL] {
+        // Prefer the vendor's launcher: it follows the package's current binary layout.
+        let entrypoints = [
+            "Contents/Resources/codex-cli/bin/codex",
+            "Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
+            "Contents/Resources/codex"
         ]
+        return applicationDirectories.flatMap { directory in
+            ["ChatGPT.app", "Codex.app"].flatMap { app in
+                entrypoints.map { directory.appendingPathComponent(app).appendingPathComponent($0) }
+            }
+        } + ["/opt/homebrew/bin/codex", "/usr/local/bin/codex"].map { URL(fileURLWithPath: $0) }
+    }
 
-        return candidatePaths
-            .first { fileManager.isExecutableFile(atPath: $0) }
-            .map(URL.init(fileURLWithPath:))
+    nonisolated static func defaultExecutableURL() -> URL? {
+        executableCandidates(applicationDirectories: [
+            URL(fileURLWithPath: "/Applications", isDirectory: true),
+            FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true)
+        ]).first(where: isUsableExecutable)
+    }
+
+    nonisolated static func isUsableExecutable(_ url: URL) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
+            && !isDirectory.boolValue && FileManager.default.isExecutableFile(atPath: url.path)
     }
 
     private nonisolated static func fetchRateLimits(
         executableURL: URL,
-        timeout: TimeInterval
+        timeout: TimeInterval,
+        cancellation: CodexRequestCancellation
     ) throws -> CodexRateLimitsResponse {
         let process = Process()
         let standardInput = Pipe()
@@ -641,6 +655,10 @@ nonisolated struct CodexAppServerQuotaClient: CodexQuotaFetching, CodexQuotaStre
             input: standardInput.fileHandleForWriting,
             semaphore: responseSemaphore
         )
+
+        cancellation.install { responseState.resolve(error: CancellationError()) }
+        defer { cancellation.clear() }
+        try cancellation.check()
 
         process.executableURL = executableURL
         process.arguments = ["app-server"]
@@ -1233,5 +1251,37 @@ private nonisolated enum CodexProcessCleanup {
             usleep(10_000)
         }
         if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+    }
+}
+
+// Cancellation wakes the utility worker; process cleanup never blocks the main actor.
+private nonisolated final class CodexRequestCancellation: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+    private var handler: (@Sendable () -> Void)?
+    func install(_ handler: @escaping @Sendable () -> Void) {
+        lock.lock()
+        self.handler = handler
+        let shouldCancel = cancelled
+        lock.unlock()
+        if shouldCancel { handler() }
+    }
+    func check() throws {
+        lock.lock()
+        let value = cancelled
+        lock.unlock()
+        if value { throw CancellationError() }
+    }
+    func clear() {
+        lock.lock()
+        handler = nil
+        lock.unlock()
+    }
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        let callback = handler
+        lock.unlock()
+        callback?()
     }
 }

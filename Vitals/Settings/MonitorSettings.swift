@@ -54,7 +54,9 @@ final class MonitorSettings: ObservableObject {
     @Published var themePreference: AppThemePreference = .system
     @Published var colorSchemePreference: MonitorColorSchemePreference = .balanced
     @Published var statusIndicatorSource: StatusIndicatorSource = .combined
-    @Published var showCodexQuotaInMenuBar: Bool = true
+    @Published var showCodexQuotaInMenuBar: Bool = true // Legacy compatibility; no longer controls the ring.
+    @Published var quotaProviderSelection: [QuotaProviderID] = [.codex]
+    @Published var codexCLIPath: String = ""
     @Published var showBuiltInDisplays: Bool = true
     @Published var displayModuleVisible: Bool = false
     @Published var displayBrightnessControlEnabled: Bool = true
@@ -81,8 +83,10 @@ final class MonitorSettings: ObservableObject {
         statusIndicatorSource = StatusIndicatorSource(rawValue: statusIndicatorSourceRawValue) ?? .combined
 
         showCodexQuotaInMenuBar = defaults.object(forKey: Keys.showCodexQuotaInMenuBar) as? Bool ?? true
+        quotaProviderSelection = QuotaProviderID.migratedSelection(defaults.object(forKey: "settings.quota.providers.v1"))
+        codexCLIPath = defaults.string(forKey: "settings.quota.codexCLIPath") ?? ""
         showBuiltInDisplays = defaults.object(forKey: Keys.showBuiltInDisplays) as? Bool ?? true
-        displayModuleVisible = defaults.object(forKey: Keys.displayModuleVisible) as? Bool ?? false
+        displayModuleVisible = defaults.bool(forKey: Keys.displayModuleVisible)
         displayBrightnessControlEnabled = defaults.object(forKey: Keys.displayBrightnessControlEnabled) as? Bool ?? true
         displayVolumeControlEnabled = defaults.object(forKey: Keys.displayVolumeControlEnabled) as? Bool ?? true
         displayContrastControlEnabled = defaults.object(forKey: Keys.displayContrastControlEnabled) as? Bool ?? false
@@ -120,6 +124,13 @@ final class MonitorSettings: ObservableObject {
     }
 
     private func setupBindings() {
+        $quotaProviderSelection.dropFirst().sink { [weak self] value in
+            self?.persist(QuotaProviderID.supported.filter { value.contains($0) }.map(\.rawValue), forKey: "settings.quota.providers.v1")
+        }.store(in: &cancellables)
+        $codexCLIPath.dropFirst().sink { [weak self] in
+            self?.persist($0, forKey: "settings.quota.codexCLIPath")
+        }.store(in: &cancellables)
+
         $launchAtLogin
             .dropFirst()
             .sink { [weak self] newValue in

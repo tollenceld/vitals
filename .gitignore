@@ -48,3 +48,15 @@ docs/stats/
 docs/MonitorControl-main/
 docs/screenshots/
 design-qa.md
+
+# Local design iterations and sensitive release material
+docs/design-review/
+.env
+.env.*
+!.env.example
+*.p12
+*.pfx
+*.mobileprovision
+*.provisionprofile
+*.cer
+*.key

@@ -15,13 +15,13 @@ Image and color assets live in `Vitals/Assets.xcassets/`. The physical app icon 
 
 `Vitals/Samplers/` contains independent sampler implementations: `CPUSampler.swift`, `GPUSampler.swift`, `FanSampler.swift`, `MemorySampler.swift`, `StorageSampler.swift`, `NetworkSampler.swift`, `BatterySampler.swift`, `ThermalSensorSampler.swift`, plus shared utilities `IOKitUtils.swift`, `Utils.swift`, the `MonitorSampler.swift` protocol, and `SystemMonitorSampler.swift` as the sampler coordinator.
 
-`Vitals/Views/Panel/` contains the monitor popover UI and reusable panel components: `MonitorPanelView.swift`, `MetricDetailLayouts.swift`, `MonitorPalette.swift`, `SparklineChart.swift`, `ProgressMeter.swift`, and `PanelMotion.swift`.
+`Vitals/Views/Panel/` contains the monitor popover UI and reusable panel components: `MonitorPanelView.swift`, `MetricDetailLayouts.swift`, `MonitorPalette.swift`, `PublicIPSection.swift`, and `PanelMotion.swift`.
 
 `VitalsTests/` uses Swift Testing for unit tests covering sampler/model logic and settings persistence. `VitalsUITests/` contains XCTest UI and launch tests.
 
 `VitalsDirectOnly/` contains display control code (`DisplayDDCBridge.swift`, `DisplayControlsSection.swift`) compiled only in the Direct distribution build behind `DISPLAY_CONTROL` flags.
 
-`openspec/` stores current product/spec requirements; update it when behavior or UI requirements change. `docs/` holds screenshots and static product-page assets.
+`openspec/` stores current product/spec requirements; update it when behavior or UI requirements change. `docs/` holds public documentation and curated screenshots.
 
 ## Platform Support
 
@@ -63,6 +63,8 @@ Follow Swift API Design Guidelines: types in `UpperCamelCase`, properties/functi
 ## Testing Guidelines
 
 Add unit coverage in `VitalsTests` for sampler/model logic and UI-level coverage in `VitalsUITests` for launch and visible workflows. Name Swift Testing methods after the expected behavior, for example `@Test func samplerReportsMemoryUsage()`. Keep UI tests resilient by asserting stable labels, window titles, and core states rather than animation timing.
+
+For focused UI appearance or animation refinements, default to an incremental build of the affected distribution and one focused interaction check. Do not run full test suites or full screenshot matrices by default. Broaden validation only for relevant sampler/model/persistence/distribution changes, a concrete regression, or an explicit user request.
 
 ## Commit & Pull Request Guidelines
 

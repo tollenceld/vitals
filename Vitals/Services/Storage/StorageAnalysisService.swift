@@ -23,6 +23,7 @@ nonisolated enum StorageAnalysisService {
         var unreadablePaths: [URL] = []
         var incompleteDirectories = Set<URL>()
         var items: [URL: StorageItem] = [:]
+        var signatures: [URL: StorageTreeSignature] = [:]
         var pending = [root]
         var pendingIndex = 0
         var inspectedCount = 0
@@ -32,7 +33,7 @@ nonisolated enum StorageAnalysisService {
         var largestFiles: [StorageItem] = []
         var retainedFileCount = 0
         var reachedLimit = false
-        let started = Date()
+        let deadline = ContinuousClock.now.advanced(by: .seconds(max(0, timeLimit)))
         var lastProgress = Date.distantPast
         var lastPreview = Date()
         func markIncomplete(_ url: URL) {
@@ -45,7 +46,7 @@ nonisolated enum StorageAnalysisService {
         }
         func snapshot(partial: Bool) throws -> StorageScanSnapshot {
             var aggregated = items
-            for (directory, files) in visibleFiles { for file in files { aggregated[file.url] = file } }
+            for files in visibleFiles.values { for file in files { aggregated[file.url] = file } }
             for file in largestFiles { aggregated[file.url] = file }
             // Collapse small files into a non-deletable segment; retain directory totals
             // and the largest files even after their siblings have been compacted.
@@ -60,17 +61,32 @@ nonisolated enum StorageAnalysisService {
                                                  size: max(0, size - displayed.reduce(0) { $0 + $1.size }), omittedFileCount: omitted)
                 }
             }
+            var treeSignatures = signatures
             for (index, url) in aggregated.keys.sorted(by: { $0.pathComponents.count > $1.pathComponents.count }).enumerated() {
                 if index.isMultiple(of: 512) { try Task.checkCancellation() }
                 guard var item = aggregated[url] else { continue }
                 item.isIncomplete = item.isDirectory && (partial || incompleteDirectories.contains(url))
+                if item.isDirectory { item.directorySignature = treeSignatures[url] ?? .init() }
                 aggregated[url] = item
                 let parent = url.deletingLastPathComponent()
                 aggregated[parent]?.size += item.size
+                if item.isDirectory, let signature = item.directorySignature {
+                    treeSignatures[parent, default: .init()].merge(signature)
+                }
             }
             let total = aggregated.values.filter { $0.url.deletingLastPathComponent() == root }.reduce(Int64(0)) { $0 + $1.size }
             return StorageScanSnapshot(root: root, items: aggregated, totalSize: total, skippedCount: skippedCount,
-                                       reachedLimit: partial, scannedAt: Date(), unreadablePaths: unreadablePaths, inspectedCount: inspectedCount, volumeCapacity: volumeCapacity)
+                                       reachedLimit: partial, scannedAt: Date(), unreadablePaths: unreadablePaths, inspectedCount: inspectedCount, volumeCapacity: volumeCapacity, rootSignature: treeSignatures[root] ?? .init())
+        }
+        func reportProgress(_ directory: URL) throws {
+            if Date().timeIntervalSince(lastProgress) >= 0.5 {
+                progress?(StorageScanProgress(count: inspectedCount, path: directory.path, preview: nil))
+                lastProgress = Date()
+            }
+            if progress != nil && Date().timeIntervalSince(lastPreview) >= 8 {
+                progress?(StorageScanProgress(count: inspectedCount, path: directory.path, preview: try snapshot(partial: true)))
+                lastPreview = Date()
+            }
         }
         while pendingIndex < pending.count {
             let directory = pending[pendingIndex]
@@ -80,9 +96,25 @@ nonisolated enum StorageAnalysisService {
                 pendingIndex = 0
             }
             try Task.checkCancellation()
-            if inspectedCount >= entryLimit || items.count >= 100_000 || Date().timeIntervalSince(started) >= timeLimit { reachedLimit = true; break }
+            if inspectedCount >= entryLimit || items.count >= 100_000 || ContinuousClock.now >= deadline { reachedLimit = true; break }
             do {
-                let children = try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys))
+                // Enumerate one level lazily: a directory containing millions of
+                // entries must not allocate an unbounded array before limits apply.
+                // A shallow enumerator can yield no entries for an unreadable
+                // starting directory without invoking its child-error callback.
+                guard manager.isReadableFile(atPath: directory.path) else { throw StorageAnalysisError.unreadableFolder }
+                let directoryValues = try directory.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                guard directoryValues.isDirectory == true, directoryValues.isSymbolicLink != true,
+                      StoragePath.isPhysicallyContained(directory, in: root) else {
+                    throw StorageAnalysisError.changedItem
+                }
+                guard let children = manager.enumerator(at: directory, includingPropertiesForKeys: Array(keys),
+                                                        options: [.skipsSubdirectoryDescendants], errorHandler: { url, _ in
+                    skippedCount += 1
+                    markIncomplete(directory)
+                    if unreadablePaths.count < 100 { unreadablePaths.append(url) }
+                    return true
+                }) else { throw StorageAnalysisError.unreadableFolder }
                 var directories: [URL] = []
                 var ancestor = directory
                 var insidePackage = false
@@ -90,32 +122,35 @@ nonisolated enum StorageAnalysisService {
                     if items[ancestor]?.isPackage == true { insidePackage = true; break }
                     ancestor.deleteLastPathComponent()
                 }
-                for url in children {
+                for case let url as URL in children {
                     try Task.checkCancellation()
                     if nestedMounts.contains(url.standardizedFileURL.path) { continue }
                     if root.path == "/" && ["/System/Volumes", "/Volumes", "/dev", "/.vol", "/.nofollow", "/.resolve"].contains(url.path) { continue }
-                    if inspectedCount >= entryLimit || items.count >= 100_000 || Date().timeIntervalSince(started) >= timeLimit { reachedLimit = true; break }
+                    if inspectedCount >= entryLimit || items.count >= 100_000 || ContinuousClock.now >= deadline { reachedLimit = true; break }
                     do {
                         let values = try url.resourceValues(forKeys: keys)
                         let isLink = values.isSymbolicLink == true
                         let isDirectory = values.isDirectory == true
                         inspectedCount += 1
                         let size = isDirectory || isLink ? 0 : Int64(values.fileSize ?? 0)
+                        let fileIdentity = try identity(at: url)
+                        signatures[directory, default: .init()].include(url: url, identity: fileIdentity, size: size,
+                            isDirectory: isDirectory, isPackage: values.isPackage == true, isLink: isLink)
                         if isDirectory || isLink {
                             items[url] = StorageItem(url: url, isDirectory: isDirectory, isPackage: values.isPackage == true,
-                                                     isSymbolicLink: isLink, identity: try identity(at: url), size: size)
+                                                     isSymbolicLink: isLink, identity: fileIdentity, size: size)
                             if isDirectory && !isLink { directories.append(url) }
                         } else {
                             directFileTotals[directory, default: 0] += size
                             directFileCounts[directory, default: 0] += 1
                             let visible = visibleFiles[directory] ?? []
-                            let keepVisible = (visible.count < 24 && retainedFileCount < 75_000) || (!visible.isEmpty && size > (visible.last?.size ?? 0))
+                            let keepVisible = (visible.count < 256 && retainedFileCount < 75_000) || (!visible.isEmpty && size > (visible.last?.size ?? 0))
                             let keepLargest = !insidePackage && (largestFiles.count < 300 || size > (largestFiles.last?.size ?? 0))
                             if keepVisible || keepLargest {
                                 let file = StorageItem(url: url, isDirectory: false, isPackage: false, isSymbolicLink: false,
-                                                       identity: try identity(at: url), size: size)
+                                                       identity: fileIdentity, size: size)
                                 if keepVisible {
-                                    let updated = Array(StorageScanSnapshot.sorted(visible + [file]).prefix(24))
+                                    let updated = Array(StorageScanSnapshot.sorted(visible + [file]).prefix(256))
                                     retainedFileCount += updated.count - visible.count
                                     visibleFiles[directory] = updated
                                 }
@@ -127,6 +162,7 @@ nonisolated enum StorageAnalysisService {
                         markIncomplete(directory)
                         if unreadablePaths.count < 100 { unreadablePaths.append(url) }
                     }
+                    try reportProgress(directory)
                 }
                 // Breadth-first traversal covers Downloads, Movies, Library and apps
                 // before spending the whole disk scan inside one deep dependency tree.
@@ -138,14 +174,7 @@ nonisolated enum StorageAnalysisService {
                 markIncomplete(directory)
                 if unreadablePaths.count < 100 { unreadablePaths.append(directory) }
             }
-            if Date().timeIntervalSince(lastProgress) >= 0.5 {
-                progress?(StorageScanProgress(count: inspectedCount, path: directory.path, preview: nil))
-                lastProgress = Date()
-            }
-            if progress != nil && Date().timeIntervalSince(lastPreview) >= 8 {
-                progress?(StorageScanProgress(count: inspectedCount, path: directory.path, preview: try snapshot(partial: true)))
-                lastPreview = Date()
-            }
+            try reportProgress(directory)
             if reachedLimit { break }
         }
         try Task.checkCancellation()
@@ -179,6 +208,13 @@ nonisolated enum StorageAnalysisService {
         let values = try item.url.resourceValues(forKeys: [.isSymbolicLinkKey])
         let rootValues = try root.resourceValues(forKeys: [.isSymbolicLinkKey])
         guard values.isSymbolicLink != true, rootValues.isSymbolicLink != true else { throw StorageAnalysisError.changedItem }
+        if item.isDirectory {
+            guard let expected = item.directorySignature else { throw StorageAnalysisError.changedItem }
+            let fresh = try scan(root: item.url, entryLimit: 500_000, timeLimit: 30)
+            guard !fresh.isIncomplete else { throw StorageAnalysisError.validationIncomplete }
+            guard fresh.rootSignature == expected, fresh.totalSize == item.size,
+                  try identity(at: item.url) == item.identity else { throw StorageAnalysisError.changedItem }
+        }
     }
 
     static func trash(_ items: [StorageItem], root: URL) -> StorageTrashResult {
@@ -189,12 +225,23 @@ nonisolated enum StorageAnalysisService {
         var failures: [String] = []
         for item in StorageScanSnapshot.compactSelection(items) {
             do {
-                try validateForTrash(item, root: root)
-                // No permanent-delete fallback, even when a volume has no Trash.
-                var resultingURL: NSURL?
-                try FileManager.default.trashItem(at: item.url, resultingItemURL: &resultingURL)
-                moved.append(item.url)
-                if let resultingURL { trashedURLs.append(resultingURL as URL) }
+                // Coordinate with cooperating document providers. Revalidate inside
+                // the coordinated operation; never fall back to permanent deletion.
+                var coordinationError: NSError?
+                var operationError: Error?
+                let coordinator = NSFileCoordinator(filePresenter: nil)
+                coordinator.coordinate(writingItemAt: item.url, options: .forDeleting, error: &coordinationError) { url in
+                    do {
+                        guard url.standardizedFileURL == item.url.standardizedFileURL else { throw StorageAnalysisError.changedItem }
+                        try validateForTrash(item, root: root)
+                        var resultingURL: NSURL?
+                        try FileManager.default.trashItem(at: url, resultingItemURL: &resultingURL)
+                        moved.append(item.url)
+                        if let resultingURL { trashedURLs.append(resultingURL as URL) }
+                    } catch { operationError = error }
+                }
+                if let coordinationError { throw coordinationError }
+                if let operationError { throw operationError }
             } catch {
                 failures.append("\(item.name)：\(error.localizedDescription)")
             }
@@ -210,13 +257,14 @@ nonisolated struct StorageTrashResult: Sendable {
 }
 
 nonisolated enum StorageAnalysisError: LocalizedError {
-    case invalidFolder, unreadableFolder, changedItem, protectedItem
+    case invalidFolder, unreadableFolder, changedItem, protectedItem, validationIncomplete
 
     var errorDescription: String? {
         switch self {
         case .invalidFolder: "请选择一个实际文件夹。"
         case .unreadableFolder: "无法读取这个文件夹，请重新选择并授权访问。"
         case .changedItem: "项目已发生变化，请重新扫描后再选择。"
+        case .validationIncomplete: "未能完整校验这个目录，请缩小范围后重新扫描。"
         case .protectedItem: "此项目是受保护的目录或链接，不能在这里清理。"
         }
     }

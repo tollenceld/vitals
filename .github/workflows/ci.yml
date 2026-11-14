@@ -1,0 +1,36 @@
+name: Build and focused tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+      - name: Build sandboxed target
+        run: >-
+          xcodebuild -project vitals.xcodeproj -scheme Vitals -configuration Debug
+          -destination 'platform=macOS,arch=arm64' -derivedDataPath build/appstore
+          CODE_SIGNING_ALLOWED=NO build
+      - name: Test IP and quota monitoring with fixtures
+        run: >-
+          xcodebuild test -project vitals.xcodeproj -scheme Vitals
+          -destination 'platform=macOS,arch=arm64' -derivedDataPath build/appstore
+          -only-testing:VitalsTests/PublicIPTests -only-testing:VitalsTests/QuotaTests
+          CODE_SIGNING_ALLOWED=NO
+      - name: Build Direct target
+        run: >-
+          xcodebuild -project vitals.xcodeproj -scheme VitalsDirect -configuration Release
+          -destination 'platform=macOS,arch=arm64' -derivedDataPath build/direct
+          CODE_SIGNING_ALLOWED=NO build

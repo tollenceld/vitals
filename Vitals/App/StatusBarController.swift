@@ -6,15 +6,27 @@ import SwiftUI
 final class VitalsAppDelegate: NSObject, NSApplicationDelegate {
     private var statusBarController: StatusBarController?
     private var panelPreviewWindow: NSWindow?
+    private var didFinishLaunching = false
+    private var requestedInitialPanel = false
+    private var settings: MonitorSettings?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(CommandLine.arguments.contains("--panel-preview") ? .regular : .accessory)
-        if CommandLine.arguments.contains("--monitor-panel") {
-            statusBarController?.presentPanel()
+        didFinishLaunching = true
+        presentInitialPanelIfNeeded()
+        if CommandLine.arguments.contains("--storage-analysis"), let settings {
+            StorageWindowPresenter.shared.open(settings: settings)
         }
-        if CommandLine.arguments.contains("--storage-analysis") {
-            StorageWindowPresenter.shared.open()
-        }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let storage = StorageWindowPresenter.shared.store
+        guard !storage.isCleaning else { return .terminateCancel }
+        storage.cancelScan()
+        #if DIRECT_DISTRIBUTION
+        QuotaCoordinator.shared.stopAll()
+        #endif
+        return .terminateNow
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -22,9 +34,11 @@ final class VitalsAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func configure(store: MonitorStore) {
+        settings = store.settings
         if statusBarController == nil {
             statusBarController = StatusBarController(store: store)
         }
+        presentInitialPanelIfNeeded()
         // A native host for visual inspection uses the same live panel, no mock data.
         if CommandLine.arguments.contains("--panel-preview"), panelPreviewWindow == nil {
             NSApp.setActivationPolicy(.regular)
@@ -46,12 +60,17 @@ final class VitalsAppDelegate: NSObject, NSApplicationDelegate {
                         // Preserve the top edge, exactly as a menu-bar popover does.
                         let frame = NSRect(x: window.frame.minX, y: window.frame.maxY - size.height,
                                            width: size.width, height: size.height)
+                        // SwiftUI already supplies the intermediate spring heights.
+                        // A second AppKit animation would lag behind the content.
                         window.setFrame(frame, display: true, animate: false)
                     }
                 }
             ))
             controller.sizingOptions = []
-            let window = NSWindow(contentViewController: controller)
+            let window = NSWindow(contentViewController: PanelPreviewController(hostingController: controller))
+            window.setAccessibilityEnabled(true)
+            window.isOpaque = false
+            window.backgroundColor = .clear
             window.title = "Vitals 面板预览"
             window.styleMask = [.titled, .closable]
             window.setContentSize(NSSize(width: MonitorConstants.panelWidth, height: height))
@@ -65,6 +84,13 @@ final class VitalsAppDelegate: NSObject, NSApplicationDelegate {
             NSApp.activate(ignoringOtherApps: true)
         }
     }
+
+    private func presentInitialPanelIfNeeded() {
+        guard didFinishLaunching, statusBarController != nil, !requestedInitialPanel,
+              CommandLine.arguments.contains("--monitor-panel") else { return }
+        requestedInitialPanel = true
+        DispatchQueue.main.async { [weak self] in self?.statusBarController?.presentPanel() }
+    }
 }
 
 @MainActor
@@ -72,7 +98,7 @@ private final class StatusBarController: NSObject, NSPopoverDelegate {
     private let store: MonitorStore
     private let statusItem: NSStatusItem
     #if DIRECT_DISTRIBUTION
-    private let codexQuotaMonitor = CodexQuotaMonitor()
+    private let codexQuotaMonitor = QuotaCoordinator.shared
     private let menuBarSystemMonitor = MenuBarSystemMetricsMonitor()
     #endif
     private let popover = NSPopover()
@@ -86,7 +112,7 @@ private final class StatusBarController: NSObject, NSPopoverDelegate {
     private var renderedCPUGaugeStep: Int?
     private var renderedGPUGaugeStep: Int?
     private var renderedMemoryGaugeStep: Int?
-    private var renderedQuotaGauge: CodexQuotaGaugeState?
+    private var renderedQuotaGauge: [QuotaRing]?
     private var renderedDarkMode: Bool?
     private var hasRenderedStatusImage = false
     #endif
@@ -103,7 +129,7 @@ private final class StatusBarController: NSObject, NSPopoverDelegate {
         observeStore()
         #if DIRECT_DISTRIBUTION
         menuBarSystemMonitor.start()
-        codexQuotaMonitor.setEnabled(true)
+        codexQuotaMonitor.configure(settings: store.settings)
         #endif
         updateStatusButton()
     }
@@ -170,29 +196,34 @@ private final class StatusBarController: NSObject, NSPopoverDelegate {
 
     private func configurePopover() {
         popover.behavior = .transient
-        popover.animates = true
+        popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         popover.delegate = self
     }
 
     private func observeStore() {
+        store.settings.$themePreference
+            .receive(on: RunLoop.main)
+            .sink { [weak self] preference in
+                switch preference {
+                case .system: self?.popover.appearance = nil
+                case .light: self?.popover.appearance = NSAppearance(named: .aqua)
+                case .dark: self?.popover.appearance = NSAppearance(named: .darkAqua)
+                }
+            }
+            .store(in: &cancellables)
+
         #if DIRECT_DISTRIBUTION
         NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 self?.menuBarSystemMonitor.refreshAfterWake()
-                self?.codexQuotaMonitor.requestImmediateRefresh()
+                self?.codexQuotaMonitor.refreshSelected()
             }
             .store(in: &cancellables)
 
-        codexQuotaMonitor.$menuBarGauges
-            .combineLatest(codexQuotaMonitor.$toolTipText)
-            .removeDuplicates { previous, current in
-                previous.0 == current.0 && previous.1 == current.1
-            }
+        codexQuotaMonitor.objectWillChange
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in
-                self?.updateStatusButton()
-            }
+            .sink { [weak self] _ in self?.updateStatusButton() }
             .store(in: &cancellables)
 
         menuBarSystemMonitor.$metrics
@@ -210,9 +241,8 @@ private final class StatusBarController: NSObject, NSPopoverDelegate {
         observedDarkMode = button.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
 
         #if DIRECT_DISTRIBUTION
-        if statusItem.length != MenuBarStatusItemIcon.metricsAndQuotaStatusItemLength {
-            statusItem.length = MenuBarStatusItemIcon.metricsAndQuotaStatusItemLength
-        }
+        let desiredLength: CGFloat = codexQuotaMonitor.rings.isEmpty ? 32 : 60
+        if statusItem.length != desiredLength { statusItem.length = desiredLength }
         let darkMode = button.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let cpuGaugeStep = MenuBarStatusItemIcon.metricGaugeStep(
             for: menuBarSystemMonitor.metrics.cpuUsagePercent
@@ -223,7 +253,7 @@ private final class StatusBarController: NSObject, NSPopoverDelegate {
         let memoryGaugeStep = MenuBarStatusItemIcon.metricGaugeStep(
             for: menuBarSystemMonitor.metrics.memoryUsagePercent
         )
-        let quotaGauge = MenuBarStatusItemIcon.quotaGaugeForMenuBar(codexQuotaMonitor.menuBarGauges)
+        let quotaGauge = codexQuotaMonitor.rings
         let shouldRedraw = !hasRenderedStatusImage
             || renderedCPUGaugeStep != cpuGaugeStep
             || renderedGPUGaugeStep != gpuGaugeStep
@@ -235,7 +265,7 @@ private final class StatusBarController: NSObject, NSPopoverDelegate {
             button.image = MenuBarStatusItemIcon.image(
                 darkMode: darkMode,
                 systemMetrics: menuBarSystemMonitor.metrics,
-                quotaGauges: codexQuotaMonitor.menuBarGauges
+                quotaRings: codexQuotaMonitor.rings
             )
             renderedCPUGaugeStep = cpuGaugeStep
             renderedGPUGaugeStep = gpuGaugeStep
@@ -246,7 +276,7 @@ private final class StatusBarController: NSObject, NSPopoverDelegate {
         }
         let toolTip = "Vitals\n\(menuBarSystemMonitor.metrics.toolTipText)\n\(codexQuotaMonitor.toolTipText)"
         if button.toolTip != toolTip { button.toolTip = toolTip }
-        let accessibilityValue = "\(menuBarSystemMonitor.metrics.toolTipText)，\(quotaGauge.toolTipText)"
+        let accessibilityValue = "\(menuBarSystemMonitor.metrics.toolTipText)，\(codexQuotaMonitor.toolTipText)"
         if button.accessibilityValue() as? String != accessibilityValue {
             button.setAccessibilityValue(accessibilityValue)
         }
@@ -279,16 +309,17 @@ private final class StatusBarController: NSObject, NSPopoverDelegate {
     }
 
     private func showPopover(from button: NSStatusBarButton) {
+        popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         #if DIRECT_DISTRIBUTION
-        codexQuotaMonitor.requestImmediateRefresh()
+        codexQuotaMonitor.refreshSelected()
         #endif
         store.setPanelVisible(true)
         updateStatusButton()
         let height = panelHeight(for: store, screen: button.window?.screen)
         presentationID = UUID()
         let controller = NSHostingController(rootView: makePanelHost(height: height))
-        // Explicit endpoint sizing avoids automatic preferred-size recursion.
-        // SwiftUI disclosure height is not animated; only final sizes reach AppKit.
+        // Explicit sizing avoids automatic preferred-size recursion. The host
+        // follows the bounded heights from the single SwiftUI reveal animation.
         controller.sizingOptions = []
         hostingController = controller
         popover.contentViewController = controller
@@ -329,11 +360,15 @@ private final class StatusBarController: NSObject, NSPopoverDelegate {
             guard let self, self.popover.isShown, self.presentationID == presentationID else { return }
             let size = NSSize(width: MonitorConstants.panelWidth, height: ceil(height))
             guard self.popover.contentSize != size else { return }
-            // One resize for the settled layout, never a stream of animated heights.
+            // Follow the single SwiftUI reveal animation. Re-animating each
+            // size would leave the glass shell behind the moving rows.
+            let animates = self.popover.animates
+            self.popover.animates = false
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = 0
                 self.popover.contentSize = size
             }
+            self.popover.animates = animates
             self.pendingResize = nil
         }
         pendingResize = work
@@ -438,6 +473,82 @@ private func panelHeight(for store: MonitorStore, screen: NSScreen?) -> CGFloat 
     return MonitorConstants.panelHeight(
         moduleCount: store.modules.count,
         includesDisplayControls: includesDisplayControls,
-        availableHeight: availablePanelHeight(on: screen)
+        availableHeight: availablePanelHeight(on: screen),
+        includesBattery: store.modules.contains { $0.kind == .battery },
+        includesNetwork: store.modules.contains { $0.kind == .network }
     )
+}
+
+// The preview wraps the same hosting controller as the popover in one native
+// material. Keeping a single SwiftUI host preserves disclosure state and sizing.
+@MainActor
+private final class PanelPreviewController: NSViewController {
+    private let hostingController: NSViewController
+    private var accessibilityObserver: NSObjectProtocol?
+
+    init(hostingController: NSViewController) {
+        self.hostingController = hostingController
+        super.init(nibName: nil, bundle: nil)
+        addChild(hostingController)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func loadView() {
+        view = NSView()
+        view.setAccessibilityEnabled(true)
+        installMaterial()
+        accessibilityObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+            object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.installMaterial() }
+        }
+    }
+
+    deinit {
+        if let accessibilityObserver { NSWorkspace.shared.notificationCenter.removeObserver(accessibilityObserver) }
+    }
+
+    private func installMaterial() {
+        hostingController.view.removeFromSuperview()
+        view.subviews.forEach { $0.removeFromSuperview() }
+        let surface: NSView
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
+            surface = NSView()
+            surface.wantsLayer = true
+            surface.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+            surface.addSubview(hostingController.view)
+            constrainContent(to: surface)
+        } else if #available(macOS 26.0, *) {
+            let glass = NSGlassEffectView()
+            glass.style = .regular
+            glass.cornerRadius = 18
+            glass.contentView = hostingController.view
+            surface = glass
+        } else {
+            let material = NSVisualEffectView()
+            material.material = .popover
+            material.blendingMode = .behindWindow
+            material.state = .active
+            material.addSubview(hostingController.view)
+            constrainContent(to: material)
+            surface = material
+        }
+        surface.setAccessibilityEnabled(true)
+        surface.frame = view.bounds
+        surface.autoresizingMask = [.width, .height]
+        view.addSubview(surface)
+    }
+
+    private func constrainContent(to surface: NSView) {
+        let content = hostingController.view
+        content.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            content.leadingAnchor.constraint(equalTo: surface.leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: surface.trailingAnchor),
+            content.topAnchor.constraint(equalTo: surface.topAnchor),
+            content.bottomAnchor.constraint(equalTo: surface.bottomAnchor)
+        ])
+    }
 }

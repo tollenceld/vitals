@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Compact System And Quota Status-Bar Item
-The Direct-distribution menu bar item SHALL render one compact concentric CPU/GPU/memory gauge followed by one equally sized long-term quota ring as the persistent status item.
+The Direct-distribution menu bar item SHALL render one compact concentric CPU/GPU/memory gauge followed by one equally sized optional quota region. Codex-only remains the default percentage-ring design. Multiple selected services SHALL share concentric thin rings (Codex outer, OpenRouter inner), with no extra width or overlaid percentage labels. No selection SHALL hide that region while preserving the system gauge.
 
 #### Scenario: App Store build runs in the sandbox
 - **WHEN** the sandboxed App Store target launches
@@ -47,7 +47,7 @@ The Direct-distribution menu bar item SHALL render one compact concentric CPU/GP
 - **THEN** the meters and ring remain readable against the macOS menu bar.
 
 ### Requirement: Efficient Menu-Bar Metric Sampling
-The persistent CPU, GPU, and memory gauges SHALL use one low-frequency sampling schedule and public Mach/IOKit data.
+The persistent CPU, GPU, and memory gauges SHALL use one low-frequency sampling schedule, public Mach counters and IOKit registry queries. IOAccelerator property schemas are undocumented and SHALL be treated as optional, with no App Store approval guarantee.
 
 #### Scenario: Monitor panel is closed
 - **WHEN** only the menu bar item is visible
@@ -84,20 +84,18 @@ The menu bar status item SHALL open the monitor panel popover on primary click.
 - **AND** hidden panel animations do not continue consuming rendering resources.
 
 ### Requirement: Efficient Quota Stream Lifecycle
-The Codex quota stream SHALL not create sustained file-descriptor wakeups while running in the background.
+Codex quota requests SHALL use bounded, cancellable app-server processes without sustained idle streams or file-descriptor wakeups.
 
 #### Scenario: App-server writes diagnostics or closes a pipe
 - **WHEN** the local Codex app-server writes to standard error or reaches end-of-file
 - **THEN** Vitals drains or detaches the corresponding file handle
-- **AND** the stream terminates or reconnects without a busy event loop
-- **AND** periodic polling remains available as a fallback.
+- **AND** the request terminates without a busy event loop
+- **AND** periodic polling remains the normal schedule.
 
 #### Scenario: Direct build app-server stream is unavailable
-- **WHEN** the official local app-server stream cannot return a quota snapshot
-- **THEN** the Direct build reads the latest `token_count.rate_limits` event written by Codex under the user's local Codex session directory
-- **AND** it polls only file metadata until that session changes
-- **AND** a failed app-server stream uses a long reconnect backoff while local events continue refreshing
-- **AND** unavailable quota windows remain visibly unknown instead of reusing or inventing a percentage.
+- **WHEN** the official installed app-server cannot return a current quota snapshot
+- **THEN** Vitals shows a synchronization failure and retains any prior snapshot with its original timestamp
+- **AND** it does not inspect historical session logs or authentication files as a fallback.
 
 ### Requirement: On-Demand Hardware Sampling
 Vitals SHALL only run high-frequency hardware sampling while the monitor panel is visible.
@@ -111,7 +109,7 @@ Vitals SHALL only run high-frequency hardware sampling while the monitor panel i
 - **AND** an already-running sampling pass may finish safely.
 
 ### Requirement: Authoritative Current Quota
-The Direct build SHALL query the installed Codex app-server account/rateLimits/read every 60 seconds and on opening the panel with a 10-second cooldown. It SHALL discover current nested CodexCLI app bundle executable locations. Historical session logs SHALL NOT overwrite live account data.
+When selected, the Direct build SHALL query the installed Codex app-server account/rateLimits/read every 60 seconds and on opening the panel with a 10-second cooldown. It SHALL discover current nested CodexCLI app bundle executable locations. Historical session logs SHALL NOT overwrite live account data.
 
 #### Scenario: Weekly-only and reserve quotas
 - **WHEN** Codex reports one weekly window and an independent base_model_inference bucket
@@ -128,3 +126,15 @@ The Direct build SHALL query the installed Codex app-server account/rateLimits/r
 #### Scenario: System appearance or wake changes
 - **WHEN** system appearance changes or the Mac wakes
 - **THEN** the menu bar refreshes its appearance or metrics and requests current quota after wake.
+
+
+### Requirement: Multi-Service Quota Model and Safety
+Providers SHALL produce separate QuotaSnapshot/QuotaWindow values with scope, timestamp and typed failure state. Snapshots SHALL replace whole provider results, never merge unrelated accounts, buckets or services. Changing CLI/key SHALL clear its previous snapshot. Service names, live values, resets and failure states SHALL be available in tooltip and VoiceOver. Missing, failed, old or reset-window data SHALL render gray dashed arcs instead of fabricated zero/full percentages; last-success readings SHALL retain original timestamps in settings.
+
+OpenRouter SHALL query only official `https://openrouter.ai/api/v1/key` with a user-provided key stored in Vitals-owned Keychain. It SHALL disclose key budget rather than account balance. Server remaining SHALL take precedence, clamped to the declared cap; otherwise only matching daily/weekly/monthly consumption (including matching BYOK consumption when required) or lifetime usage for a nonresetting cap may establish a percentage. Missing cap or incomplete period counters SHALL NOT generate a percentage. Known UTC boundaries/expiry SHALL invalidate old readings.
+
+Codex/OpenRouter SHALL default to 60/300-second refresh, a 10-second manual cooldown, per-service mutual exclusion, timeout/offline/authentication/rate-limit distinctions, Retry-After plus exponential backoff, and no automatic authentication retry loop. Deselection/key removal/app quit SHALL cancel corresponding work and invalidate late results. No cookies, external keychain/auth/config/history extraction, model generation, reset-credit consumption or purchase operations SHALL be introduced. Claude SHALL remain explicitly unavailable. App Store startup/UI SHALL omit these integrations.
+
+
+### Requirement: Resilient Local Codex Discovery
+The Direct client SHALL prefer the vendor launcher `Contents/Resources/codex-cli/bin/codex` in ChatGPT.app or Codex.app, retain nested CodexCLI.app and legacy Resources/codex fallbacks, and search system and current-user Applications locations before common CLI installations. Selected explicit paths SHALL be validated as executable nondirectories; a removed CLI SHALL report missing CLI rather than an unspecified connection failure. Communication SHALL remain newline-delimited JSON-RPC over owned process stdin/stdout using initialize, initialized and account/rateLimits/read; no port scanning, experimental WebSocket transport, token extraction or generated model task SHALL be introduced. Settings SHALL identify disabled background monitoring separately from connection/error state, and user-selected disabled preferences SHALL remain valid.

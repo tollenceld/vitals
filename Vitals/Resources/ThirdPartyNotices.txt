@@ -1,0 +1,63 @@
+Vitals third-party notices
+
+MonitorControl
+https://github.com/MonitorControl/MonitorControl
+
+The Direct display-control implementation references MonitorControl display matching and DDC techniques. This upstream notice is retained for adapted portions. No MonitorControl binary or Apple private framework is bundled.
+
+MIT License
+
+Copyright © 2017
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+CodexBar — selected algorithms and test fixtures
+https://github.com/steipete/CodexBar
+Pinned commit: d8e55d39a83756e862b0db13a6b87bb8a898199e
+
+Sources: Sources/CodexBarCore/Providers/Codex/CodexRateWindowNormalizer.swift;
+Sources/CodexBarCore/Resources/Plugins/openrouter.js (resetWindowUsage/keyUsedForQuota only);
+Tests/CodexBarTests/CodexCLIWindowNormalizationTests.swift;
+Tests/CodexBarTests/OpenRouterUsageStatsTests.swift; OpenRouterLimitTestSupport.swift.
+
+Vitals adaptations: standalone Swift window model and HTTP client; stricter reset-period
+and BYOK fallback; no lifetime fallback for missing reset usage; independent tests.
+No upstream application, plugin runtime, browser cookies or OAuth credential readers are included.
+
+MIT License
+
+Copyright (c) 2026 Peter Steinberger
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

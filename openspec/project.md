@@ -9,8 +9,8 @@ Display controls should be practical rather than exhaustive: each detected displ
 
 ## Product Direction
 - Keep the menu bar legible and compact: one concentric CPU/GPU/memory gauge with an embedded `C`/`G`/`M` legend plus one long-term quota ring in Direct builds, or one neutral status icon in sandboxed builds.
-- Keep the popover compact: unified hardware metrics with expandable detail rows. Storage analysis and reviewed cleanup open a separate resizable window with folder-size and large-file lists.
-- Prioritize readability over raw density.
+- Keep the popover compact: unified hardware metrics with expandable detail rows. Storage analysis and reviewed cleanup share a Settings sidebar category with an explicitly authorized scope, a native size-sorted table, and large-file lists.
+- Prioritize readability over raw density. The monitor uses one continuous native glass popover, visible metric names and neutral row styling; details use aligned columns and fine separators.
 - Treat CPU, GPU, fan, memory, storage, network, and battery as the core metric set.
 - Treat display controls as an optional Direct-build capability, not as part of the App Store feature set.
 - Group display controls by display so multiple external monitors remain understandable.
@@ -23,7 +23,11 @@ Display controls should be practical rather than exhaustive: each detected displ
 - Visual system: SwiftUI Liquid Glass on macOS 26 and later, with material-backed fallback surfaces on macOS 15 through macOS 25.
 - Data sources: Mach host stats, filesystem stats, network interfaces, IOKit power sources, IOKit registry/IOAccelerator for GPU; best-effort dynamic IOReport temperatures and AppleSMC fan readings are Direct-only.
 - Current UI structure: AppKit `NSStatusItem` + `NSPopover` shell, SwiftUI `MonitorPanelView`, `MenuBarStatusItemIcon`, `CodexQuotaMonitor`, and `SystemMonitorSampler`. Codex quotas use current `account/rateLimits/read` responses, with independent model buckets kept separate from the main Codex gauge.
-- Distribution model: one main branch with separate App Store and Direct targets/schemes. Both app targets are arm64-only. The App Store target keeps `ENABLE_APP_SANDBOX = YES` and excludes display-control implementation files. The Direct target disables App Sandbox, uses Developer ID signing and notarization, and compiles display-control code behind build flags such as `DIRECT_DISTRIBUTION` and `DISPLAY_CONTROL`.
+- Distribution model: one main branch with separate App Store and Direct targets/schemes. Both app targets are arm64-only. The App Store target keeps `ENABLE_APP_SANDBOX = YES` and excludes display-control implementation files. The Direct target disables App Sandbox, requires maintainer-configured Developer ID signing and notarization for trusted public binaries (current automation uses ad-hoc signing), and compiles display-control code behind build flags such as `DIRECT_DISTRIBUTION` and `DISPLAY_CONTROL`.
 - Display-control references may be kept locally under ignored `docs/MonitorControl-main/` when needed. Do not require that reference checkout to build or test the app.
 - Display-control feasibility: brightness, volume, and contrast are feasible for the Direct build but hardware support varies by monitor, cable, transport, and macOS/Apple Silicon behavior. Unsupported controls should be omitted or disabled per display rather than represented as working sliders.
 - App Store constraint: non-sandbox/private display-control paths must not ship in the App Store target. The App Store build should omit display-control UI instead of showing controls that cannot function.
+
+## Public-source delivery
+
+Keep API provenance, Direct-only undocumented hardware interfaces, privacy flows and third-party notices documented in `docs/API_AUDIT.md`, `PRIVACY.md`, and `Vitals/Resources/ThirdPartyNotices.txt`. Open-source licensing does not imply App Store acceptance. Do not vendor private framework binaries or credentials. Historical QA captures, design prototypes and build artifacts do not belong in the public working tree. IP lookup is a manual, bounded HTTPS request, never a sampling task.

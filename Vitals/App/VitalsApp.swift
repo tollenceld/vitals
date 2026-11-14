@@ -13,23 +13,27 @@ struct VitalsApp: App {
                 // 设置窗口始终跟随系统外观
         }
         .windowResizability(.contentSize)
-        .commands { AppMenuCommands() }
+        .commands { AppMenuCommands(settings: monitorStore.settings) }
     }
 }
 
 // MARK: - Menu Commands
 
 struct AppMenuCommands: Commands {
-    @Environment(\.openSettings) private var openSettings
+    let settings: MonitorSettings
 
     var body: some Commands {
+        CommandGroup(replacing: .appSettings) {
+            Button("设置…") { SettingsWindowPresenter.open(settings: settings) }
+                .keyboardShortcut(",", modifiers: .command)
+        }
         CommandGroup(after: .appSettings) {
-            Button("存储分析与清理…") { StorageWindowPresenter.shared.open() }
+            Button("存储分析与清理…") { StorageWindowPresenter.shared.open(settings: settings) }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
         }
         CommandGroup(replacing: .appInfo) {
             Button("关于 Vitals") {
-                SettingsWindowPresenter.open(openSettings, tab: .about)
+                SettingsWindowPresenter.open(settings: settings, tab: .about)
             }
 
             Divider()

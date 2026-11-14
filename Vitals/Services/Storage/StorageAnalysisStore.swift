@@ -9,7 +9,7 @@ final class StorageAnalysisStore: ObservableObject {
     @Published private(set) var isCleaning = false
     @Published private(set) var notice: String?
     @Published private(set) var lastTrashResult: StorageTrashResult?
-    @Published private(set) var activeRoot = URL(fileURLWithPath: "/", isDirectory: true)
+    @Published private(set) var activeRoot = StoragePath.userHomeDirectory
     @Published private(set) var scannedCount = 0
     @Published private(set) var scanningPath = ""
     @Published var directory: URL?
@@ -17,12 +17,10 @@ final class StorageAnalysisStore: ObservableObject {
     @Published var mode: StorageBrowserMode = .folders
     @Published var search = ""
     @Published private(set) var collector: [StorageItem] = []
-    @Published var hoveredURL: URL?
-    @Published private(set) var segments: [StorageMapSegment] = []
 
     var focusedItem: StorageItem? {
         guard let snapshot else { return nil }
-        return snapshot.items[hoveredURL ?? selection.first ?? snapshot.root]
+        return snapshot.items[selection.first ?? snapshot.root]
     }
     var collectorSize: Int64 { collector.reduce(0) { $0 + $1.size } }
     var canCleanCollector: Bool {
@@ -31,43 +29,30 @@ final class StorageAnalysisStore: ObservableObject {
     }
 
     func collect(_ item: StorageItem) {
-        guard let snapshot, StoragePath.canTrash(item, root: snapshot.root), !(item.isDirectory && item.isIncomplete) else { return }
+        guard let snapshot, !isScanning, !isCleaning, StoragePath.canTrash(item, root: snapshot.root), !(item.isDirectory && item.isIncomplete) else { return }
         collector = StorageScanSnapshot.compactSelection(collector.filter { $0.url != item.url } + [item])
     }
     func removeFromCollector(_ url: URL) { collector.removeAll { $0.url == url } }
-    func rebuildMap() {
-        guard let snapshot else { segments = []; return }
-        segments = StorageMapSegment.build(snapshot: snapshot, directory: directory ?? snapshot.root)
-    }
     func navigate(to url: URL) {
         guard let snapshot, url == snapshot.root || snapshot.items[url]?.canBrowse == true else { return }
         directory = url
         selection.removeAll()
-        hoveredURL = nil
         search = ""
         mode = .folders
-        rebuildMap()
     }
     func scanCurrentFolder() {
         guard let directory else { return }
         scan(root: directory)
     }
 
-    func beginIfNeeded() {
-        if snapshot == nil && !isScanning { scan(root: activeRoot) }
-    }
+    func chooseLocation(_ url: URL) { chooseFolder(startingAt: url) }
 
-    func chooseLocation(_ url: URL) {
-#if DIRECT_DISTRIBUTION
-        scan(root: url)
-#else
-        chooseFolder(startingAt: url)
-#endif
-    }
     private var scanTask: Task<Void, Never>?
     private var scanWorker: Task<StorageScanSnapshot, Error>?
     private var requestID = UUID()
     private var authorizedRoot: URL?
+    private let scanner = StorageScanWorker()
+    private var folderPanel: NSOpenPanel?
 
     var breadcrumbs: [URL] {
         guard let snapshot, let directory else { return [] }
@@ -94,19 +79,27 @@ final class StorageAnalysisStore: ObservableObject {
     }
 
     func chooseFolder(startingAt url: URL? = nil) {
-        guard !isCleaning else { return }
+        guard !isCleaning, folderPanel == nil else { return }
         let panel = NSOpenPanel()
         panel.title = "选择要分析的文件夹"
-        panel.message = "分析所选文件夹及其内容；不会自动清理文件。"
+        panel.message = "仅分析所选范围。扫描不会读取文件内容或自动清理。"
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.directoryURL = url ?? snapshot?.root ?? StoragePath.userHomeDirectory
-        guard panel.runModal() == .OK, let root = panel.url else { return }
-        let access = root.startAccessingSecurityScopedResource()
-        authorizedRoot?.stopAccessingSecurityScopedResource()
-        authorizedRoot = access ? root : nil
-        scan(root: root)
+        folderPanel = panel
+        let completion: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+            guard let self else { return }
+            self.folderPanel = nil
+            guard response == .OK, let root = panel.url else { return }
+            let access = root.startAccessingSecurityScopedResource()
+            self.cancelScan()
+            self.authorizedRoot?.stopAccessingSecurityScopedResource()
+            self.authorizedRoot = access ? root : nil
+            self.scan(root: root)
+        }
+        if let window = NSApp.keyWindow { panel.beginSheetModal(for: window, completionHandler: completion) }
+        else { panel.begin(completionHandler: completion) }
     }
 
     func scan(root: URL) {
@@ -117,23 +110,25 @@ final class StorageAnalysisStore: ObservableObject {
         isScanning = true
         notice = nil
         selection.removeAll()
-        if snapshot?.root != root { snapshot = nil; directory = nil; collector = []; segments = [] }
+        collector = []
+        if snapshot?.root != root { snapshot = nil; directory = nil }
         activeRoot = root
         scannedCount = 0
         scanningPath = root.path
-        let worker = Task.detached(priority: .utility) { [weak self] in
-            try StorageAnalysisService.scan(root: root) { update in
-                Task { @MainActor [weak self] in
-                    guard let self, self.requestID == id, self.isScanning else { return }
-                    self.scannedCount = update.count
-                    self.scanningPath = update.path
-                    if let preview = update.preview {
-                        self.snapshot = preview
-                        if self.directory == nil { self.directory = preview.root }
-                        self.rebuildMap()
-                    }
+        let publish: @Sendable (StorageScanProgress) -> Void = { [weak self] update in
+            Task { @MainActor [weak self] in
+                guard let self, self.requestID == id, self.isScanning else { return }
+                self.scannedCount = update.count
+                self.scanningPath = update.path
+                if let preview = update.preview {
+                    self.snapshot = preview
+                    if self.directory == nil { self.directory = preview.root }
                 }
             }
+        }
+        let scanner = scanner
+        let worker = Task.detached(priority: .utility) {
+            try await scanner.scan(root: root, progress: publish)
         }
         scanWorker = worker
         scanTask = Task { [weak self] in
@@ -143,7 +138,6 @@ final class StorageAnalysisStore: ObservableObject {
                 snapshot = result
                 scannedCount = result.inspectedCount
                 if directory == nil || (directory != result.root && result.items[directory!] == nil) { directory = result.root }
-                rebuildMap()
                 isScanning = false
                 scanWorker = nil
                 scanTask = nil
@@ -158,6 +152,7 @@ final class StorageAnalysisStore: ObservableObject {
     }
 
     func cancelScan() {
+        if isScanning { notice = "扫描已停止。当前结果可能不完整，可重新扫描所选文件夹。" }
         requestID = UUID()
         scanWorker?.cancel()
         scanTask?.cancel()
@@ -172,8 +167,6 @@ final class StorageAnalysisStore: ObservableObject {
         mode = .folders
         search = ""
         selection.removeAll()
-        hoveredURL = nil
-        rebuildMap()
     }
 
     func goBack() {
@@ -181,9 +174,7 @@ final class StorageAnalysisStore: ObservableObject {
         self.directory = directory.deletingLastPathComponent()
         selection.removeAll()
         search = ""
-        hoveredURL = nil
         mode = .folders
-        rebuildMap()
     }
 
     func cleanCollector(reviewedItems: [StorageItem]) {
@@ -211,4 +202,12 @@ nonisolated enum StorageBrowserMode: String, CaseIterable, Identifiable {
     case folders = "文件夹浏览"
     case largestFiles = "大文件"
     var id: String { rawValue }
+}
+
+// Repeated scan requests share one executor. A cancelled scan cannot leave
+// unbounded concurrent filesystem workers running while a new location loads.
+private actor StorageScanWorker {
+    func scan(root: URL, progress: @escaping @Sendable (StorageScanProgress) -> Void) throws -> StorageScanSnapshot {
+        try StorageAnalysisService.scan(root: root, progress: progress)
+    }
 }

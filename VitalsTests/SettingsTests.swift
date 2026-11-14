@@ -25,6 +25,16 @@ struct SettingsTests {
         #expect(!settings.displayModuleVisible)
     }
 
+    @Test func displayModuleVisibilityAcceptsBooleanStrings() {
+        let suiteName = "VitalsTests.display.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.set("YES", forKey: "settings.display.moduleVisible")
+        #expect(MonitorSettings(defaults: defaults).displayModuleVisible)
+        defaults.set("NO", forKey: "settings.display.moduleVisible")
+        #expect(!MonitorSettings(defaults: defaults).displayModuleVisible)
+    }
+
     @Test func codexQuotaMenuBarDisplayIsEnabledByDefault() {
         let suiteName = "codexQuotaMenuBarDisplayIsEnabledByDefault"
         let defaults = UserDefaults(suiteName: suiteName)!

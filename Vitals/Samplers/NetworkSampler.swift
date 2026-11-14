@@ -52,7 +52,7 @@ final class NetworkSampler: MonitorSampler {
             value: previous?.value ?? 0,
             summary: "不可用",
             metrics: [
-                MonitorMetric(name: "IP 地址", value: "--"),
+                MonitorMetric(name: "本地 IP", value: "--"),
                 MonitorMetric(name: "接口", value: "--"),
                 MonitorMetric(name: "上传", value: "--"),
                 MonitorMetric(name: "下载", value: "--")
@@ -150,7 +150,7 @@ final class NetworkSampler: MonitorSampler {
         outputPackets: Double?
     ) -> [MonitorMetric] {
         [
-            MonitorMetric(name: "IP 地址", value: networkAddressSummary(snapshot.addresses)),
+            MonitorMetric(name: "本地 IP", value: networkAddressSummary(snapshot.addresses)),
             MonitorMetric(name: "接口", value: snapshot.rawInterface),
             MonitorMetric(name: "上传", value: upload.map(bytesPerSecond) ?? "--"),
             MonitorMetric(name: "下载", value: download.map(bytesPerSecond) ?? "--"),

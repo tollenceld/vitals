@@ -5,261 +5,289 @@ struct StorageAnalysisView: View {
     @ObservedObject var store: StorageAnalysisStore
     @State private var cleanupReview: StorageCleanupReview?
     @State private var showingScanIssues = false
-    @State private var collectorExpanded = false
+    @State private var showingCollector = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            navigation
-            workspace
+        VStack(alignment: .leading, spacing: 12) {
+            header
+            if store.snapshot != nil || store.isScanning {
+                summary
+                navigation
+                browser
+                selectionActions
+            } else {
+                emptyState
+            }
+            if let notice = store.notice {
+                Text(notice).font(.system(size: 11)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("storage.notice")
+            }
+            if store.snapshot?.isIncomplete == true {
+                HStack {
+                    Label("部分内容未统计，标有 + 的目录尚不完整。", systemImage: "exclamationmark.circle")
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                    Spacer(minLength: 4)
+                    Button("查看原因…") { showingScanIssues = true }.controlSize(.small)
+                }
+            }
+            Divider()
             collector
         }
-        .background(Color(nsColor: .windowBackgroundColor))
-        .frame(minWidth: 860, minHeight: 580)
+        .padding(.horizontal, 24)
+        .padding(.top, 24)
+        .padding(.bottom, 16)
+        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
         .sheet(item: $cleanupReview) { review in
             StorageCleanupReviewView(review: review) { store.cleanCollector(reviewedItems: review.items) }
         }
-        .sheet(isPresented: $showingScanIssues) {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("扫描范围与访问限制").font(.title2)
-                Text("仅统计可读取的文件。系统快照、可回收空间和无权限区域不按普通文件估算；空间图不代表整块磁盘的物理占用。")
-                if store.snapshot?.reachedLimit == true { Text("已达到本轮扫描上限。进入目标文件夹后重新扫描，可缩小范围并补全结果。") }
-#if DIRECT_DISTRIBUTION
-                Text("受保护的目录可以重新选择以授权访问。部分系统内容需要你在系统设置中授予 Vitals 完全磁盘访问权限，再重新扫描。")
-#else
-                Text("请选择并授权要分析的文件夹。App Store 版仅统计沙盒权限允许访问的内容。")
-#endif
-                List(store.snapshot?.unreadablePaths ?? [], id: \.self) { url in
-                    Text(url.path).font(.caption).textSelection(.enabled)
-                }.frame(height: 230)
-                HStack {
-                    Button("授权当前文件夹…") { showingScanIssues = false; store.chooseFolder(startingAt: store.directory ?? store.activeRoot) }
-                    Spacer()
-                    Button("完成") { showingScanIssues = false }
-                }
-            }.padding(24).frame(width: 620)
+        .sheet(isPresented: $showingScanIssues) { scanIssues }
+        .onDisappear { store.cancelScan() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
+            if (notification.object as? NSWindow)?.title == "Vitals 设置" { store.cancelScan() }
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("存储分析").font(.system(size: 23, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button(store.snapshot == nil ? "选择文件夹…" : "更换位置…") { store.chooseFolder() }
+                    .disabled(store.isCleaning || store.isScanning)
+                    .accessibilityIdentifier("storage.chooseFolder")
+            }
+            Text("按文件夹查看大小，核对后将不需要的项目移到废纸篓。")
+                .font(.system(size: 12)).foregroundStyle(.secondary)
+        }
+    }
+
+    private var summary: some View {
+        HStack(alignment: .center, spacing: 20) {
+            measurement("所选范围已统计", value: store.snapshot.map { $0.totalSize == 0 && $0.isIncomplete ? "暂无可用结果" : size($0.totalSize) } ?? "统计中…")
+            Divider().frame(height: 28)
+            measurement("已检查项目", value: store.scannedCount.formatted())
+            Spacer(minLength: 0)
+            if let capacity = store.snapshot?.volumeCapacity {
+                measurement("所在磁盘可用", value: size(Int64(capacity.available)))
+                    .help("包含 macOS 估计可回收的空间；文件大小统计不等于可释放空间。")
+            }
+        }
+        .padding(.vertical, 4)
+        .accessibilityIdentifier("storage.summary")
+    }
+
+    private func measurement(_ title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.system(size: 10)).foregroundStyle(.secondary)
+            Text(value).font(.system(size: 16, weight: .medium)).monospacedDigit()
         }
     }
 
     private var navigation: some View {
-        HStack(spacing: 10) {
-            Button { store.goBack() } label: { Image(systemName: "chevron.left") }
-                .disabled(store.directory == nil || store.directory == store.snapshot?.root)
-                .help("返回上一层")
-            Menu {
-                ForEach(StorageLocation.available()) { location in
-                    Button(location.title) { store.chooseLocation(location.url) }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Button { store.goBack() } label: { Image(systemName: "chevron.left") }
+                    .disabled(store.directory == nil || store.directory == store.snapshot?.root || store.isCleaning)
+                    .help("返回上一层").accessibilityIdentifier("storage.goBack")
+                Menu {
+                    ForEach(store.breadcrumbs, id: \.self) { url in
+                        Button(url.lastPathComponent.isEmpty ? "/" : url.lastPathComponent) { store.navigate(to: url) }
+                    }
+                } label: {
+                    Label(store.directory?.lastPathComponent ?? store.activeRoot.lastPathComponent, systemImage: "folder")
+                        .lineLimit(1).truncationMode(.middle)
                 }
-            } label: { Label("扫描位置", systemImage: "internaldrive") }
-                .accessibilityIdentifier("storage.locations")
-            if let snapshot = store.snapshot {
-                ForEach(Array(store.breadcrumbs.suffix(4)), id: \.self) { url in
-                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
-                    Button(url == snapshot.root && url.path == "/" ? "Macintosh HD" : url.lastPathComponent) { store.navigate(to: url) }
-                        .lineLimit(1)
+                .frame(maxWidth: 220, alignment: .leading)
+                .help((store.directory ?? store.activeRoot).path)
+                Spacer(minLength: 4)
+                if store.isScanning {
+                    ProgressView().controlSize(.mini)
+                    Text("扫描中").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Button("停止") { store.cancelScan() }.accessibilityIdentifier("storage.stop")
+                } else {
+                    Button("重新扫描", systemImage: "arrow.clockwise") { store.scan(root: store.activeRoot) }
+                        .disabled(store.isCleaning)
+                        .accessibilityIdentifier("storage.rescan")
                 }
             }
-            Spacer()
+            .controlSize(.small)
             if store.isScanning {
-                ProgressView().controlSize(.small)
-                Text("正在扫描…").font(.caption).foregroundStyle(.secondary)
-                Button("停止") { store.cancelScan() }
-            } else if let root = store.snapshot?.root {
-                Button { store.scan(root: root) } label: { Image(systemName: "arrow.clockwise") }
-                    .help("重新扫描")
+                Text(store.scanningPath).font(.system(size: 10)).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.middle)
             }
-            Button("其他位置…") { store.chooseFolder() }
-                .accessibilityIdentifier("storage.chooseFolder")
+            HStack(spacing: 10) {
+                Picker("浏览方式", selection: $store.mode) {
+                    Text("文件夹").tag(StorageBrowserMode.folders)
+                    Text("大文件").tag(StorageBrowserMode.largestFiles)
+                }.pickerStyle(.segmented).labelsHidden().frame(width: 170)
+                TextField("搜索当前列表", text: $store.search)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityIdentifier("storage.search")
+            }
+            .disabled(store.isCleaning)
         }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 24).padding(.vertical, 18)
-        .disabled(store.isCleaning)
     }
 
-    private var workspace: some View {
-        HStack(alignment: .top, spacing: 12) {
-            StorageSunburstView(store: store)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(16)
-            details.frame(width: 330).padding(.trailing, 28).padding(.top, 28)
-        }
-        .disabled(store.isCleaning)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private var details: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            if store.isScanning {
-                ProgressView().controlSize(.small)
-                Text("已检查 \(store.scannedCount.formatted()) 项").font(.headline)
-                Text(store.scanningPath).font(.caption).foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle)
-                Text("空间图随扫描更新，完成后可清理。").font(.caption).foregroundStyle(.secondary)
-            }
-            HStack(alignment: .firstTextBaseline) {
-                Text(store.directory?.path == "/" || store.directory == nil ? "Macintosh HD" : store.directory!.lastPathComponent)
-                    .font(.title2).lineLimit(1).truncationMode(.middle)
-                Spacer()
-                Text(currentSize).font(.title2).monospacedDigit()
-            }
-            if let capacity = store.snapshot?.volumeCapacity {
-                Text("磁盘可用 \(ByteCountFormatter.string(fromByteCount: Int64(capacity.available), countStyle: .file)) · 空闲 \(ByteCountFormatter.string(fromByteCount: Int64(capacity.free), countStyle: .file))")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Picker("视图", selection: $store.mode) {
-                Text("空间分布").tag(StorageBrowserMode.folders)
-                Text("大文件").tag(StorageBrowserMode.largestFiles)
-            }.pickerStyle(.segmented)
-            TextField("查找项目", text: $store.search).textFieldStyle(.plain)
-                .padding(9).background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 7))
-            ScrollView {
-                LazyVStack(spacing: 3) {
-                    ForEach(store.rows) { item in
-                        itemRow(item)
+    private var browser: some View {
+        Table(store.rows, selection: $store.selection) {
+            TableColumn("名称") { item in
+                HStack(spacing: 7) {
+                    Image(systemName: item.symbol).foregroundStyle(.secondary).frame(width: 16)
+                    if item.canBrowse {
+                        Button(item.name) { store.browse(item) }.buttonStyle(.plain)
+                            .accessibilityLabel("打开文件夹 \(item.name)")
+                    } else {
+                        Text(item.name)
                     }
                 }
+                .lineLimit(1).truncationMode(.middle).help(item.url.path)
             }
-            .accessibilityIdentifier("storage.fileTable")
-            .onChange(of: store.mode) { _, _ in store.selection.removeAll(); store.search = "" }
-            if let item = store.focusedItem {
-                Divider()
-                Text(item.name).font(.headline).lineLimit(1)
-                Text(item.url.path).font(.caption).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
-                HStack {
-                    if item.canBrowse { Button("打开文件夹") { store.browse(item) } }
-                    else { Button("定位文件夹") { store.navigate(to: item.url.deletingLastPathComponent()) } }
-                    Spacer()
-                    Button("加入待清理") { store.collect(item) }
-                        .disabled(!canCollect(item))
-                }.font(.callout)
-            }
-            if store.snapshot?.isIncomplete == true {
-                Text("部分扫描 · 未读取 \(store.snapshot?.skippedCount ?? 0) 处，大小带 + 表示未完整统计。")
-                    .font(.caption).foregroundStyle(.orange)
-                HStack {
-                    Button("扫描此文件夹") { store.scanCurrentFolder() }.disabled(store.isScanning)
-                    Button("查看原因与授权") { showingScanIssues = true }
-                }.font(.caption)
-            }
-            if let notice = store.notice {
-                Text(notice).font(.caption).foregroundStyle(.secondary)
-                if store.snapshot == nil && !store.isScanning {
-                    Button("重试扫描") { store.scan(root: store.activeRoot) }
-                    Button("授权文件夹…") { store.chooseFolder(startingAt: store.activeRoot) }
-                }
-            }
-            Text("大小按文件统计，与 APFS 实际占用可能不同。较小文件归入‘其他文件’，点击可单独分析。")
-                .font(.caption).foregroundStyle(.tertiary)
-        }.padding(.bottom, 16)
-    }
-
-    private func itemRow(_ item: StorageItem) -> some View {
-        HStack(spacing: 9) {
-            Circle().fill(StorageSunburstView.color(index: store.segments.first(where: { $0.id == item.id })?.colorIndex ?? 9))
-                .frame(width: 8, height: 8)
-            Button {
-                store.selection = [item.url]
-                if item.omittedFileCount > 0 { store.scan(root: item.url.deletingLastPathComponent()) }
-                else if item.canBrowse { store.browse(item) }
-            } label: {
-                HStack {
-                    Text(item.name).lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    Text(item.formattedSize + (item.isIncomplete ? " +" : "")).monospacedDigit().foregroundStyle(.secondary)
-                }
-            }.buttonStyle(.plain)
-            Button { store.collect(item) } label: { Image(systemName: "plus.circle") }
-                .buttonStyle(.plain).foregroundStyle(.secondary).help("加入待清理")
-                .disabled(!canCollect(item))
+            .width(min: 160, ideal: 280)
+            TableColumn("大小") { item in
+                Text(item.formattedSize + (item.isIncomplete ? " +" : ""))
+                    .monospacedDigit().frame(maxWidth: .infinity, alignment: .trailing)
+            }.width(90)
+            TableColumn("占比") { item in
+                Text(share(of: item)).monospacedDigit().foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }.width(48)
         }
-        .font(.system(size: 14)).padding(.vertical, 8).padding(.horizontal, 7)
-        .background(store.hoveredURL == item.url || store.selection.contains(item.url) ? Color.primary.opacity(0.07) : .clear,
-                    in: RoundedRectangle(cornerRadius: 7))
-        .onHover { hovering in store.hoveredURL = hovering ? item.url : nil }
-        .draggable(item.url.absoluteString)
+        .tableStyle(.inset(alternatesRowBackgrounds: false))
+        .overlay {
+            if store.rows.isEmpty {
+                Text(store.isScanning ? "正在整理列表…" : store.search.isEmpty ? "此范围内没有可列出的项目" : "已索引列表中没有匹配项")
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                    .allowsHitTesting(false)
+            }
+        }
+        .frame(minHeight: 100, maxHeight: .infinity)
+        .disabled(store.isCleaning)
+        .accessibilityIdentifier("storage.fileTable")
+        .onChange(of: store.mode) { _, _ in store.selection.removeAll(); store.search = "" }
     }
 
-    private func canCollect(_ item: StorageItem) -> Bool {
-        guard let snapshot = store.snapshot else { return false }
-        return !store.isScanning && !store.isCleaning && StoragePath.canTrash(item, root: snapshot.root) && !(item.isDirectory && item.isIncomplete)
+    private var selectedItems: [StorageItem] {
+        store.selection.compactMap { store.snapshot?.items[$0] }
     }
 
-    private var currentSize: String {
-        let size = store.snapshot?.items[store.directory ?? URL(fileURLWithPath: "/")]?.size ?? store.snapshot?.totalSize ?? 0
-        return ByteCountFormatter.string(fromByteCount: size, countStyle: .file)
+    private var selectionActions: some View {
+        HStack {
+            Text(store.selection.isEmpty ? "选择项目后可加入待清理。" : "已选择 \(store.selection.count) 项")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+            Spacer()
+            if let item = selectedItems.first, selectedItems.count == 1 {
+                if item.canBrowse {
+                    Button("打开文件夹") { store.browse(item) }
+                        .disabled(store.isCleaning)
+                        .accessibilityIdentifier("storage.openSelectedFolder")
+                }
+                Button("在访达中显示") { NSWorkspace.shared.activateFileViewerSelecting([item.omittedFileCount > 0 ? item.url.deletingLastPathComponent() : item.url]) }
+                    .disabled(store.isCleaning)
+            }
+            Button("加入待清理") { selectedItems.forEach(store.collect) }
+                .disabled(selectedItems.isEmpty || !selectedItems.allSatisfy(canCollect))
+                .accessibilityIdentifier("storage.addSelection")
+        }
+        .controlSize(.small)
+    }
+
+    private var emptyState: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Label("选择要分析的文件夹", systemImage: "folder.badge.magnifyingglass")
+                .font(.system(size: 15, weight: .medium))
+            Text("使用系统选择器授权一个位置。扫描可随时停止，只读取文件元数据，不会自动删除内容。")
+                .font(.system(size: 12)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("文件大小与磁盘实际占用可能不同，尤其是云端文件、共享块与稀疏文件。")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 24)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("storage.emptyState")
     }
 
     private var collector: some View {
-        VStack(spacing: 0) {
-            if collectorExpanded && !store.collector.isEmpty {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 10) {
-                        ForEach(store.collector) { item in
-                            HStack {
-                                Image(systemName: item.symbol)
-                                VStack(alignment: .leading) {
-                                    Text(item.name).lineLimit(1)
-                                    Text(item.formattedSize).font(.caption).foregroundStyle(.secondary)
-                                }
-                                Button { store.removeFromCollector(item.url) } label: { Image(systemName: "xmark.circle.fill") }
-                                    .buttonStyle(.plain).foregroundStyle(.secondary)
-                            }.padding(12).background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
-                        }
-                    }.padding(.horizontal, 24).padding(.top, 12)
-                }.frame(height: 80)
-            }
-            HStack(spacing: 18) {
-                Button { collectorExpanded.toggle() } label: {
-                    Image(systemName: "circle.dotted.circle.fill")
-                        .font(.system(size: 38)).foregroundStyle(store.collector.isEmpty ? Color.secondary : .accentColor)
-                }.buttonStyle(.plain).help("查看待清理项目")
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(store.collector.isEmpty ? "将文件拖放到这里，或点击 + 加入待清理" : "待清理 \(store.collector.count) 项 · \(ByteCountFormatter.string(fromByteCount: store.collectorSize, countStyle: .file))")
-                        .font(.callout).foregroundStyle(store.collector.isEmpty ? .secondary : .primary)
-                    Text("清理会移到废纸篓；清空后才会释放空间。")
-                        .font(.caption).foregroundStyle(.tertiary)
-                }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
+                Label(store.collector.isEmpty ? "待清理项目" : "待清理 \(store.collector.count) 项 · \(size(store.collectorSize))", systemImage: "tray")
+                    .font(.system(size: 12))
                 Spacer()
-                if !store.collector.isEmpty {
-                    Button("查看项目") { collectorExpanded.toggle() }
-                    Button(store.isCleaning ? "正在清理…" : "清理…") {
-                        cleanupReview = StorageCleanupReview(items: store.collector, totalSize: store.collectorSize)
-                    }.buttonStyle(.borderedProminent).disabled(!store.canCleanCollector)
+                Button("查看…") { showingCollector = true }.disabled(store.collector.isEmpty || store.isCleaning)
+                    .popover(isPresented: $showingCollector) { collectorContents }
+                Button(store.isCleaning ? "正在校验与移动…" : "检查清理…") {
+                    cleanupReview = StorageCleanupReview(items: store.collector, totalSize: store.collectorSize)
                 }
-            }.padding(.horizontal, 24).padding(.vertical, 20)
+                .disabled(!store.canCleanCollector)
+                .accessibilityIdentifier("storage.reviewCleanup")
+            }
+            Text("仅移到废纸篓，可手动恢复；不会自动清空。目录校验未通过时不执行移动。")
+                .font(.system(size: 10)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .background(Color.primary.opacity(0.02))
+        .controlSize(.small)
         .dropDestination(for: String.self) { values, _ in
             guard !store.isCleaning, !store.isScanning else { return false }
             let items = values.compactMap { URL(string: $0) }.compactMap { store.snapshot?.items[$0] }.filter(canCollect)
             items.forEach(store.collect)
             return !items.isEmpty
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("storage.collector")
-        .disabled(store.isCleaning)
     }
-}
 
-nonisolated struct StorageLocation: Identifiable {
-    let url: URL
-    let title: String
-    let subtitle: String
-    let symbol: String
-    var id: URL { url }
-
-    static func available() -> [StorageLocation] {
-        var locations = [StorageLocation(url: URL(fileURLWithPath: "/", isDirectory: true), title: "Macintosh HD", subtitle: "内置磁盘", symbol: "internaldrive")]
-        let home = StoragePath.userHomeDirectory
-        locations.append(StorageLocation(url: home, title: "个人文件", subtitle: home.path, symbol: "house"))
-        for (folder, title) in [("Downloads", "下载"), ("Desktop", "桌面"), ("Documents", "文稿")] {
-            locations.append(StorageLocation(url: home.appendingPathComponent(folder, isDirectory: true), title: title, subtitle: "分析文件夹", symbol: "folder"))
-        }
-        for url in FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: [.volumeNameKey], options: [.skipHiddenVolumes]) ?? [] where url.path.hasPrefix("/Volumes/") {
-            let title = (try? url.resourceValues(forKeys: [.volumeNameKey]))?.volumeName ?? url.lastPathComponent
-            locations.append(StorageLocation(url: url, title: title, subtitle: "外置磁盘", symbol: "externaldrive"))
-        }
-        return locations
+    private var collectorContents: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("待清理项目").font(.headline)
+            List(store.collector) { item in
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text(item.name).lineLimit(1)
+                        Text(item.formattedSize).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button { store.removeFromCollector(item.url) } label: { Image(systemName: "minus.circle") }
+                        .buttonStyle(.borderless).help("从待清理中移除 \(item.name)")
+                }
+            }
+            .frame(height: 200)
+        }.padding(16).frame(width: 340)
     }
-}
 
+    private var scanIssues: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("扫描范围与访问限制").font(.title2)
+            Text("仅统计已授权且可读取的内容。未读取区域不会被当作零占用，也不能作为完整目录清理。")
+            if store.snapshot?.reachedLimit == true { Text("已达到本轮扫描上限，请选择更小的文件夹重新扫描。") }
+            Text("关闭此页后，可使用“更换位置”通过系统选择器重新授权。只申请所选位置的访问权限；部分受保护区域仍可能无法读取。")
+                .font(.callout).foregroundStyle(.secondary)
+            List(store.snapshot?.unreadablePaths ?? [], id: \.self) { url in
+                Text(url.path).font(.caption).textSelection(.enabled)
+            }.frame(height: 180)
+            HStack { Spacer(); Button("完成") { showingScanIssues = false } }
+        }.padding(24).frame(width: 500)
+    }
+
+    private func canCollect(_ item: StorageItem) -> Bool {
+        guard let snapshot = store.snapshot else { return false }
+        return !store.isScanning && !store.isCleaning && StoragePath.canTrash(item, root: snapshot.root)
+            && !(item.isDirectory && item.isIncomplete)
+    }
+
+    private func share(of item: StorageItem) -> String {
+        guard let snapshot = store.snapshot else { return "—" }
+        let total = store.mode == .largestFiles ? snapshot.totalSize
+            : (store.directory == snapshot.root ? snapshot.totalSize : snapshot.items[store.directory ?? snapshot.root]?.size ?? 0)
+        guard total > 0 else { return "0%" }
+        let fraction = Double(item.size) / Double(total)
+        if fraction > 0 && fraction < 0.01 { return "<1%" }
+        return fraction.formatted(.percent.precision(.fractionLength(0)))
+    }
+
+    private func size(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
+}
 struct StorageCleanupReview: Identifiable {
     let id = UUID()
     let items: [StorageItem]
