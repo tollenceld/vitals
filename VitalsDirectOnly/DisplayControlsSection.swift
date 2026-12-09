@@ -37,7 +37,7 @@ struct DisplayControlsSection: View {
                     hasDetails: true
                 ) { EmptyView() }
             }
-            .buttonStyle(PanelRowHeaderButtonStyle(isHovered: isHovered))
+            .buttonStyle(.plain)
             .onHover { hovering in
                 withAnimation(PanelMotion.interaction) {
                     isHovered = hovering
@@ -47,15 +47,22 @@ struct DisplayControlsSection: View {
             .accessibilityValue(isExpanded ? "已展开" : "已收起")
             .help(isExpanded ? "收起显示器控制" : "展开显示器控制")
 
-            AnchoredDisclosureContent(isExpanded: isExpanded) {
+            AnchoredDisclosureContent(isExpanded: isExpanded, bottomPadding: 0) {
                 detailContent(
                     visibleDisplays: visibleDisplays,
                     hasControls: hasControls,
                     palette: palette,
                     tint: tint
                 )
+                .padding(.horizontal, 11)
+                .padding(.bottom, 10)
             }
         }
+        .panelGlassCell(
+            palette: palette,
+            isHovered: isHovered,
+            isActive: isExpanded
+        )
         .onAppear {
             controller.refreshAsync()
         }

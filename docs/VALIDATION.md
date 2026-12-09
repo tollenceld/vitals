@@ -76,3 +76,13 @@ The source tree now retains current code, resources, tests, Xcode configuration,
 - The Direct Release build and sandboxed Debug test host built on Apple Silicon with Xcode 27.0.
 - All 88 `VitalsTests` unit tests passed. They cover system metrics, preferences, storage analysis, public-IP detection and quota monitoring. OpenRouter tests use synthetic responses.
 - The public README shows the reviewed dark and light panel captures.
+
+## Panel grid & Liquid Glass refinement — 2026-12-09
+
+- Refactored the monitor popover UI (`MonitorPanelView`, `CompactMetricBand`, `MonitorPalette`, `MetricDetailLayouts`, `PublicIPSection`, and Direct-only `DisplayControlsSection`) into a 3-2-1 concentric glass grid: 3 independent compute tiles (CPU, GPU, memory) with pure typographic hierarchy and 12-segment horizontal optical precision meters aligned with the menu bar C/G/M colors, symmetrical 2-column fan/storage pair (collapsing cleanly to a full-width storage card on App Store builds), full-width network and optional display-control cards, and 8 pt rounded-square specular footer action buttons.
+- Replaced nested `.glassEffect()` hover overlays inside the native Liquid Glass `NSPopover` with low-alpha gradient fills and directional 0.75 pt specular borders, eliminating macOS 26+ double-refraction tint bleed while preserving Reduce Transparency and Increase Contrast fallbacks.
+- Kept `MenuBarStatusItemIcon`, all samplers, quota/storage services, domain models, and accessibility identifiers (`panel.metric.*`, `panel.detail.*`, `storage.openAnalysis`, `network.detectPublicIP`) unchanged.
+- Verified builds on Apple Silicon with Xcode 27.0 (macOS 15.0 minimum deployment target, arm64-only):
+  - App Store `Vitals` (Debug) build passed (`** BUILD SUCCEEDED **`).
+  - Direct `VitalsDirect` (Release) build packaged and verified running via `./scripts/build_and_run.sh --direct --configuration Release --verify`, followed by live on-device review.
+- No full UI/unit test matrix or older macOS 15 runtime was rerun for this view-only panel refinement; `git diff --check` verified clean formatting.

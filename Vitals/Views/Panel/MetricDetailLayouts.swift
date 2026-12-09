@@ -4,10 +4,11 @@ struct MetricDetailContent: View {
     let module: MonitorModule
     let metrics: [MonitorMetric]
     let theme: MonitorPanelTheme
+    var showTopDivider: Bool = true
 
     var body: some View {
         VStack(spacing: 0) {
-            PanelDivider()
+            if showTopDivider { PanelDivider() }
             detailLayout
         }
     }

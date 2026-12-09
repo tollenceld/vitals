@@ -2,19 +2,33 @@ import SwiftUI
 
 struct PublicIPSection: View {
     @StateObject private var detector = PublicIPDetector()
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var isButtonHovered = false
 
     private var isChecking: Bool { detector.state == .checking }
 
     var body: some View {
+        let palette = MonitorPalette(preference: .balanced, colorScheme: colorScheme)
         VStack(alignment: .leading, spacing: 8) {
             PanelDivider()
             HStack {
                 Text("公网出口 IP").font(.system(size: 11)).foregroundStyle(.secondary)
                 Spacer()
                 if isChecking { ProgressView().controlSize(.mini) }
-                Button(isChecking ? "检测中…" : "检测 IP") { detector.detect() }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 12))
+                Button {
+                    detector.detect()
+                } label: {
+                    Text(isChecking ? "检测中…" : "检测 IP")
+                        .font(.system(size: 11, weight: .medium))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3.5)
+                }
+                .buttonStyle(PanelSquareGlassButtonStyle(
+                    palette: palette,
+                    isHovered: isButtonHovered,
+                    cornerRadius: 6
+                ))
+                    .onHover { isButtonHovered = $0 }
                     .disabled(isChecking)
                     .accessibilityIdentifier("network.detectPublicIP")
             }

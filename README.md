@@ -8,7 +8,7 @@
   <strong>System monitoring in your Mac’s menu bar.</strong>
 </p>
 
-Vitals is a native macOS app for Apple Silicon. Click the menu bar item to see CPU, GPU, memory, storage, network and power readings in a glass panel. Expand a row for details, or open Settings to analyze folders and manage the modules you use.
+Vitals is a native macOS app for Apple Silicon. Click the menu bar item to see CPU, GPU, memory, storage, network and power readings in a structured Liquid Glass panel. Tap any metric tile or card to expand details in place, or open Settings to analyze folders and manage the modules you use.
 
 ## Screenshots
 
@@ -18,7 +18,7 @@ Vitals is a native macOS app for Apple Silicon. Click the menu bar item to see C
 
 ## Features
 
-- **System monitor:** Expandable readings, spring transitions and light or dark system appearance. The Direct build also shows fan and supported temperature readings.
+- **System monitor:** Independent Liquid Glass grid cards with 12-segment precision compute meters (CPU, GPU and memory), symmetrical fan/storage tiles, full-width network speeds, spring-driven in-place detail drawers and light or dark system appearance. The Direct build also shows fan and supported temperature readings.
 - **Storage analysis:** Pick a folder, browse and sort by size, find large files, and review selected items before moving them to Trash.
 - **Network:** See live transfer speeds and check the public IP used by Vitals on demand.
 - **Direct build:** See CPU, GPU and memory at a glance in the menu bar, alongside optional Codex and OpenRouter quota rings. Control brightness, volume and contrast on supported displays.

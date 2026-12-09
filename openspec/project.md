@@ -9,8 +9,8 @@ Display controls should be practical rather than exhaustive: each detected displ
 
 ## Product Direction
 - Keep the menu bar legible and compact: one concentric CPU/GPU/memory gauge with an embedded `C`/`G`/`M` legend plus one long-term quota ring in Direct builds, or one neutral status icon in sandboxed builds.
-- Keep the popover compact: unified hardware metrics with expandable detail rows. Storage analysis and reviewed cleanup share a Settings sidebar category with an explicitly authorized scope, a native size-sorted table, and large-file lists.
-- Prioritize readability over raw density. The monitor uses one continuous native glass popover, visible metric names and neutral row styling; details use aligned columns and fine separators.
+- Keep the popover compact and structured: independent 12 pt Liquid Glass grid tiles for compute (CPU/GPU/memory with 12-segment horizontal precision meters) and paired hardware (fan/storage), full-width cards for network and optional Direct display controls, and in-place glass detail drawers. Storage analysis and reviewed cleanup share a Settings sidebar category with an explicitly authorized scope, a native size-sorted table, and large-file lists.
+- Prioritize clarity and geometric order over raw density. The monitor uses one continuous native glass popover, low-alpha inner glass cells with directional specular borders (avoiding nested `.glassEffect()`), visible metric names and restrained semantic compute accents aligned with the menu bar gauges; details use aligned columns and fine separators.
 - Treat CPU, GPU, fan, memory, storage, network, and battery as the core metric set.
 - Treat display controls as an optional Direct-build capability, not as part of the App Store feature set.
 - Group display controls by display so multiple external monitors remain understandable.
