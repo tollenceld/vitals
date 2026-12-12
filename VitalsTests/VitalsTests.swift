@@ -40,16 +40,17 @@ struct VitalsTests {
     }
 
     @Test func panelViewportFitsSmallScreensAndVisibleModuleConfigurations() {
-        let compact = MonitorConstants.panelHeight(moduleCount: 6, includesDisplayControls: false, availableHeight: 900)
-        #expect(compact == 310)
-        #expect(MonitorConstants.panelHeight(moduleCount: 7, includesDisplayControls: true, availableHeight: 900) == 394)
-        #expect(MonitorConstants.panelHeight(moduleCount: 7, includesDisplayControls: true, availableHeight: 300) == 300)
-        #expect(MonitorConstants.panelHeight(moduleCount: 0, includesDisplayControls: false, availableHeight: 900) == 100)
-        #expect(MonitorConstants.panelHeight(moduleCount: 0, includesDisplayControls: true, availableHeight: 900) == 100)
-        #expect(MonitorConstants.panelHeight(moduleCount: 5, includesDisplayControls: false, availableHeight: 900,
-                                             includesBattery: false) == 310)
-        #expect(MonitorConstants.panelHeight(moduleCount: 5, includesDisplayControls: false, availableHeight: 900,
-                                             includesBattery: true) == 268)
+        let allKinds = Set(MonitorKind.allCases)
+        #expect(CompactMetricLayout.initialHeight(visibleKinds: allKinds, includesDisplayControls: false,
+                                                  availableHeight: 900) == 243)
+        #expect(CompactMetricLayout.initialHeight(visibleKinds: allKinds, includesDisplayControls: false,
+                                                  availableHeight: 180) == 180)
+        #expect(CompactMetricLayout.initialHeight(visibleKinds: allKinds.subtracting([.battery]),
+                                                  includesDisplayControls: false, availableHeight: 900) == 245)
+        #expect(CompactMetricLayout.initialHeight(visibleKinds: [.battery], includesDisplayControls: false,
+                                                  availableHeight: 900) == 54)
+        #expect(CompactMetricLayout.initialHeight(visibleKinds: [], includesDisplayControls: false,
+                                                  availableHeight: 900) == 104)
     }
 
     @Test func expandedPanelUsesContentHeightUntilItReachesTheScreenEdge() {

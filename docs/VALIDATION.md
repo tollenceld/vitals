@@ -86,3 +86,8 @@ The source tree now retains current code, resources, tests, Xcode configuration,
   - App Store `Vitals` (Debug) build passed (`** BUILD SUCCEEDED **`).
   - Direct `VitalsDirect` (Release) build packaged and verified running via `./scripts/build_and_run.sh --direct --configuration Release --verify`, followed by live on-device review.
 - No full UI/unit test matrix or older macOS 15 runtime was rerun for this view-only panel refinement; `git diff --check` verified clean formatting.
+
+## Panel disclosure and initial sizing — 2026-12-12
+
+- Direct Release and App Store Debug built on Apple Silicon. All 33 tests in the focused `VitalsTests` suite passed, including viewport sizing and small-screen bounds.
+- Checked the native Direct popover in dark and light appearances and updated the README captures. The fan and disk disclosures grew and shrank monotonically in the sampled window frames, preserving the width and upper anchor and returning to the compact height.

@@ -60,7 +60,7 @@ final class VitalsAppDelegate: NSObject, NSApplicationDelegate {
                         // Preserve the top edge, exactly as a menu-bar popover does.
                         let frame = NSRect(x: window.frame.minX, y: window.frame.maxY - size.height,
                                            width: size.width, height: size.height)
-                        // SwiftUI already supplies the intermediate spring heights.
+                        // SwiftUI already supplies the intermediate reveal heights.
                         // A second AppKit animation would lag behind the content.
                         window.setFrame(frame, display: true, animate: false)
                     }
@@ -470,12 +470,10 @@ private func panelHeight(for store: MonitorStore, screen: NSScreen?) -> CGFloat 
     #if DISPLAY_CONTROL
     includesDisplayControls = store.settings.displayModuleVisible
     #endif
-    return MonitorConstants.panelHeight(
-        moduleCount: store.modules.count,
+    return CompactMetricLayout.initialHeight(
+        visibleKinds: Set(store.modules.map(\.kind)),
         includesDisplayControls: includesDisplayControls,
-        availableHeight: availablePanelHeight(on: screen),
-        includesBattery: store.modules.contains { $0.kind == .battery },
-        includesNetwork: store.modules.contains { $0.kind == .network }
+        availableHeight: availablePanelHeight(on: screen)
     )
 }
 

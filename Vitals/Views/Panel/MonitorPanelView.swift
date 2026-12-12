@@ -11,17 +11,11 @@ struct MonitorPanelView: View {
     @State private var expandedKinds: Set<MonitorKind> = []
 
     private var computeModules: [MonitorModule] {
-        let order: [MonitorKind] = [.cpu, .gpu, .memory]
-        return order.compactMap { kind in store.modules.first { $0.kind == kind } }
+        CompactMetricLayout.computeKinds.compactMap { kind in store.modules.first { $0.kind == kind } }
     }
 
     private var hardwarePairModules: [MonitorModule] {
-        #if DIRECT_DISTRIBUTION
-        let order: [MonitorKind] = [.fan, .storage]
-        #else
-        let order: [MonitorKind] = [.storage]
-        #endif
-        return order.compactMap { kind in store.modules.first { $0.kind == kind } }
+        CompactMetricLayout.hardwareKinds.compactMap { kind in store.modules.first { $0.kind == kind } }
     }
 
     private var networkModule: MonitorModule? {
@@ -78,12 +72,12 @@ struct MonitorPanelView: View {
                 Text("在设置中选择要显示的监控项目")
                     .font(.system(size: 12))
                     .foregroundStyle(theme.secondaryText)
-                    .padding(.vertical, 12)
+                    .frame(minHeight: CompactMetricLayout.emptyStateHeight)
             }
 
             footerSection(theme: theme)
         }
-        .padding(12)
+        .padding(CompactMetricLayout.inset)
         .frame(width: MonitorConstants.panelWidth)
         .background {
             // The NSPopover supplies its own adaptive Liquid Glass material on every supported OS.
@@ -189,7 +183,7 @@ struct MonitorPanelView: View {
         VStack(spacing: 0) {
             if hasPrimaryContent {
                 PanelDivider()
-                    .padding(.bottom, 6)
+                    .padding(.bottom, CompactMetricLayout.footerDividerSpacing)
             }
             if let battery = batteryModule {
                 BatteryMonitorRow(
@@ -205,7 +199,7 @@ struct MonitorPanelView: View {
                     Spacer()
                     PanelToolbar(theme: theme, openSettings: openPanelSettings)
                 }
-                .frame(height: 32)
+                .frame(height: CompactMetricLayout.toolbarFooterHeight)
             }
         }
     }
@@ -484,7 +478,7 @@ private struct StorageAnalysisFooter: View {
     }
 }
 
-// MARK: - Single-Spring Anchored Disclosure Reveal
+// MARK: - Anchored Disclosure Reveal
 
 struct AnchoredDisclosureContent<Content: View>: View {
     let isExpanded: Bool
@@ -515,7 +509,7 @@ struct AnchoredDisclosureContent<Content: View>: View {
     }
 }
 
-// One system spring drives both the layout and the visible reveal. The host
+// One animation drives both the layout and the visible reveal. The host
 // follows that measured layout without starting a second window animation.
 private struct PanelDisclosureReveal: AnimatableModifier {
     var progress: CGFloat
@@ -527,14 +521,14 @@ private struct PanelDisclosureReveal: AnimatableModifier {
     }
 
     func body(content: Content) -> some View {
-        // Preserve spring overshoot in layout so the following rows and native shell
-        // can lift past their resting height and settle together. Only opacity is clamped.
-        let heightFraction = max(0, progress)
-        let visibility = min(1, max(0, progress))
+        let revealFraction = min(1, max(0, progress))
+        // Match the popover's whole-point sizing so fractional reveal heights
+        // cannot change the pixel alignment of the stationary cards above it.
+        let revealHeight = (contentHeight * revealFraction).rounded()
         content
-            .frame(height: contentHeight * heightFraction, alignment: .top)
+            .frame(height: revealHeight, alignment: .top)
             .clipped()
-            .opacity(Double(visibility))
+            .opacity(Double(revealFraction))
     }
 }
 
@@ -588,7 +582,7 @@ private struct BatteryMonitorRow: View {
                             .accessibilityHidden(true)
                     }
                     .padding(.horizontal, 8)
-                    .frame(height: 30)
+                    .frame(height: CompactMetricLayout.batteryFooterHeight)
                     .background {
                         if isHovered || isExpanded {
                             RoundedRectangle(cornerRadius: CompactMetricLayout.buttonCornerRadius, style: .continuous)
@@ -797,7 +791,7 @@ struct PanelDivider: View {
     var body: some View {
         Rectangle()
             .fill(Color.primary.opacity(contrast == .increased ? 0.38 : 0.10))
-            .frame(height: 0.75)
+            .frame(height: CompactMetricLayout.dividerHeight)
             .accessibilityHidden(true)
     }
 }
@@ -823,7 +817,7 @@ struct PanelDisclosureIndicator: View {
             .foregroundStyle(theme.captionText)
             .frame(width: 10, height: 16)
             .rotationEffect(.degrees(isExpanded ? 0 : -90))
-            .animation(reduceMotion ? nil : (isExpanded ? PanelMotion.symbol : PanelMotion.collapse), value: isExpanded)
+            .animation(reduceMotion ? nil : (isExpanded ? PanelMotion.disclosure : PanelMotion.collapse), value: isExpanded)
     }
 }
 

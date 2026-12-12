@@ -1,10 +1,47 @@
 import SwiftUI
 
 enum CompactMetricLayout {
-    static let rowHeight: CGFloat = MonitorConstants.panelRowHeight
+    static let computeKinds: [MonitorKind] = [.cpu, .gpu, .memory]
+    #if DIRECT_DISTRIBUTION
+    static let hardwareKinds: [MonitorKind] = [.fan, .storage]
+    #else
+    static let hardwareKinds: [MonitorKind] = [.storage]
+    #endif
+
     static let cellCornerRadius: CGFloat = 12
     static let buttonCornerRadius: CGFloat = 8
+    static let inset: CGFloat = 12
     static let gridSpacing: CGFloat = 8
+    static let computeHeight: CGFloat = 82
+    static let hardwarePairHeight: CGFloat = 60
+    static let fullWidthHeight: CGFloat = 38
+    static let batteryFooterHeight: CGFloat = 30
+    static let toolbarFooterHeight: CGFloat = 32
+    static let emptyStateHeight: CGFloat = 40
+    static let dividerHeight: CGFloat = 0.75
+    static let footerDividerSpacing: CGFloat = 6
+
+    static func initialHeight(visibleKinds: Set<MonitorKind>, includesDisplayControls: Bool,
+                              availableHeight: CGFloat) -> CGFloat {
+        let hasBattery = visibleKinds.contains(.battery)
+        let hardwareCount = hardwareKinds.filter(visibleKinds.contains).count
+        var rows: [CGFloat] = []
+        if !visibleKinds.isDisjoint(with: computeKinds) { rows.append(computeHeight) }
+        if hardwareCount > 0 { rows.append(hardwareCount == 2 ? hardwarePairHeight : fullWidthHeight) }
+        if includesDisplayControls { rows.append(fullWidthHeight) }
+        if visibleKinds.contains(.network) { rows.append(fullWidthHeight) }
+
+        let footerHeight = hasBattery ? batteryFooterHeight : toolbarFooterHeight
+        if !rows.isEmpty {
+            rows.append(footerHeight + dividerHeight + footerDividerSpacing)
+        } else {
+            if !hasBattery { rows.append(emptyStateHeight) }
+            rows.append(footerHeight)
+        }
+
+        let height = 2 * inset + rows.reduce(0, +) + CGFloat(rows.count - 1) * gridSpacing
+        return MonitorConstants.boundedPanelHeight(contentHeight: height, availableHeight: availableHeight)
+    }
 }
 
 extension MonitorModule {
@@ -261,7 +298,7 @@ struct ComputeMetricTile: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: CompactMetricLayout.computeHeight, alignment: .leading)
         .contentShape(Rectangle())
     }
 }
@@ -302,7 +339,7 @@ struct HardwareMetricTile: View {
         }
         .padding(.horizontal, 11)
         .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: CompactMetricLayout.hardwarePairHeight, alignment: .leading)
         .contentShape(Rectangle())
     }
 }
@@ -374,7 +411,7 @@ struct CompactMetricBand<Secondary: View>: View {
         }
         .foregroundStyle(theme.primaryText)
         .padding(.horizontal, 11)
-        .frame(height: 38)
+        .frame(height: CompactMetricLayout.fullWidthHeight)
         .contentShape(Rectangle())
     }
 }
