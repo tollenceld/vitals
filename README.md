@@ -10,19 +10,17 @@
 
 Vitals is a native macOS app for Apple Silicon. Click the menu bar item to see CPU, GPU, memory, storage, network and power readings in a structured Liquid Glass panel. Tap any metric tile or card to expand details in place, or open Settings to analyze folders and manage the modules you use.
 
-## Screenshots
+## Screenshot
 
-| Dark appearance | Light appearance |
-| --- | --- |
-| ![Vitals monitoring CPU, GPU, memory, disk, network and battery in dark appearance](docs/images/panel-dark.png) | ![Vitals monitoring CPU, GPU, memory, disk, network and battery in light appearance](docs/images/panel-light.png) |
+![Vitals showing CPU, GPU, memory, fan, disk, network and battery in the dark Liquid Glass panel](docs/images/panel-dark.png)
 
 ## Features
 
-- **System monitor:** Independent Liquid Glass grid cards with 12-segment precision compute meters (CPU, GPU and memory), symmetrical fan/storage tiles, full-width network speeds, animated in-place detail drawers and light or dark system appearance. The Direct build also shows fan and supported temperature readings.
+- **System monitor:** Independent dark Liquid Glass grid cards with 12-segment precision compute meters (CPU, GPU and memory), symmetrical fan/storage tiles, full-width network speeds and animated in-place detail drawers. The Direct build also shows fan and supported temperature readings.
 - **Storage analysis:** Pick a folder, browse and sort by size, find large files, and review selected items before moving them to Trash.
 - **Network:** See live transfer speeds and check the public IP used by Vitals on demand.
 - **Direct build:** See CPU, GPU and memory at a glance in the menu bar, alongside optional Codex and OpenRouter quota rings. Control brightness, volume and contrast on supported displays.
-- **Settings:** Choose visible modules and appearance, or enable launch at login. The sandboxed `Vitals` and `VitalsDirect` targets both support Apple Silicon and macOS 15 or later.
+- **Settings:** Choose visible modules or enable launch at login. The sandboxed `Vitals` and `VitalsDirect` targets both support Apple Silicon and macOS 15 or later.
 
 ## Quota Monitoring (Direct)
 

@@ -75,8 +75,7 @@ struct PanelGlassCellModifier: ViewModifier {
         content
             .background {
                 if reduceTransparency {
-                    shape.fill(Color(nsColor: .controlBackgroundColor)
-                        .opacity(isActive ? 1.0 : (isHovered ? 0.92 : 0.78)))
+                    shape.fill(Color(nsColor: .controlBackgroundColor))
                 } else {
                     shape.fill(palette.glassCellGradient(isHovered: isHovered, isActive: isActive))
                 }
@@ -87,7 +86,7 @@ struct PanelGlassCellModifier: ViewModifier {
                         isActive: isActive,
                         increasedContrast: contrast == .increased || reduceTransparency
                     ),
-                    lineWidth: contrast == .increased ? 1.0 : 0.75
+                    lineWidth: contrast == .increased ? 1.0 : 0.5
                 )
                 .allowsHitTesting(false)
             }
@@ -147,12 +146,13 @@ struct PanelSquareGlassButtonStyle: ButtonStyle {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         configuration.label
             .background {
-                shape.fill(palette.glassButtonFill(isHovered: active, reduceTransparency: reduceTransparency))
+                shape.fill(palette.glassButtonGradient(isHovered: active, reduceTransparency: reduceTransparency))
             }
             .overlay {
                 shape.strokeBorder(
-                    palette.glassButtonBorder(isHovered: active, increasedContrast: contrast == .increased),
-                    lineWidth: contrast == .increased ? 1.0 : 0.75
+                    palette.glassButtonBorderGradient(isHovered: active,
+                                                      increasedContrast: contrast == .increased || reduceTransparency),
+                    lineWidth: contrast == .increased ? 1.0 : 0.5
                 )
                 .allowsHitTesting(false)
             }
@@ -189,7 +189,7 @@ struct SegmentedPrecisionMeter: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: 9)
                     .shadow(
-                        color: (isHead && palette.isDark) ? tint.opacity(0.65) : .clear,
+                        color: isHead ? tint.opacity(0.65) : .clear,
                         radius: isHead ? 3.5 : 0
                     )
             }

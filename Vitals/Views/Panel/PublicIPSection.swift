@@ -2,13 +2,12 @@ import SwiftUI
 
 struct PublicIPSection: View {
     @StateObject private var detector = PublicIPDetector()
-    @Environment(\.colorScheme) private var colorScheme
     @State private var isButtonHovered = false
 
     private var isChecking: Bool { detector.state == .checking }
 
     var body: some View {
-        let palette = MonitorPalette(preference: .balanced, colorScheme: colorScheme)
+        let palette = MonitorPalette.shared
         VStack(alignment: .leading, spacing: 8) {
             PanelDivider()
             HStack {

@@ -16,7 +16,7 @@ Display controls should be practical rather than exhaustive: each detected displ
 - Group display controls by display so multiple external monitors remain understandable.
 - Show built-in display controls by default in Direct builds, with a setting to hide built-in displays and show only external displays.
 - Keep display-control settings to four simple toggles; avoid advanced per-monitor tuning in the initial implementation.
-- Support system appearance automatically, including light and dark mode.
+- Use a unified dark Liquid Glass appearance for the monitor popover across all system appearances, while keeping the menu bar status item adaptive to light and dark menu bars.
 
 ## Technical Context
 - Platform: macOS 15+ SwiftUI menu bar app for Apple Silicon Macs only.

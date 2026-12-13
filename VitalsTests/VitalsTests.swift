@@ -454,25 +454,6 @@ struct VitalsTests {
     }
 #endif
 
-    @Test func monitorColorSchemeDefaultsToBalanced() {
-        let defaults = UserDefaults(suiteName: "VitalsTests.colorScheme.default")!
-        defaults.removePersistentDomain(forName: "VitalsTests.colorScheme.default")
-
-        let settings = MonitorSettings(defaults: defaults)
-
-        #expect(settings.colorSchemePreference == .balanced)
-    }
-
-    @Test func monitorColorSchemeLoadsPersistedValue() {
-        let defaults = UserDefaults(suiteName: "VitalsTests.colorScheme.persisted")!
-        defaults.removePersistentDomain(forName: "VitalsTests.colorScheme.persisted")
-        defaults.set(MonitorColorSchemePreference.vibrant.rawValue, forKey: "settings.colorSchemePreference")
-
-        let settings = MonitorSettings(defaults: defaults)
-
-        #expect(settings.colorSchemePreference == .vibrant)
-    }
-
     @Test func batteryChargingWattsUsesPositiveBatteryPower() {
         // PowerTelemetryData.BatteryPower 实测为正表示充电（功率流入电池）
         #expect(BatterySampler.chargingWatts(batteryPower: 2_573) == 2.573)

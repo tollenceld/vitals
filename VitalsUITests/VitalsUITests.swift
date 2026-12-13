@@ -75,7 +75,7 @@ final class VitalsUITests: XCTestCase {
     @MainActor
     func testExpandedStorageGrowsToExposeAnalysisWithoutScrolling() throws {
         let app = XCUIApplication()
-        app.launchArguments = panelArguments + ["--panel-preview-light"]
+        app.launchArguments = panelArguments
         app.launch()
         let window = app.windows["Vitals 面板预览"]
         XCTAssertTrue(window.waitForExistence(timeout: 5))
@@ -176,11 +176,10 @@ final class VitalsUITests: XCTestCase {
         backdrop.level = .floating
         backdrop.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         defer { backdrop.close() }
-        for appearance in ["light", "dark"] {
-            backdrop.contentView = GlassTestBackdrop(isDark: appearance == "dark")
+        for backdropStyle in ["light-backdrop", "dark-backdrop"] {
+            backdrop.contentView = GlassTestBackdrop(isDark: backdropStyle == "dark-backdrop")
             backdrop.orderFrontRegardless()
-            app.launchArguments = ["-settings.themePreference", appearance,
-                                   "-settings.visibleKinds", "(cpu, gpu, fan, memory, storage, network, battery)",
+            app.launchArguments = ["-settings.visibleKinds", "(cpu, gpu, fan, memory, storage, network, battery)",
                                    "-settings.migration.didAddFanModuleVisibility", "YES",
                                    "-settings.display.moduleVisible", "NO"]
             try await launchQAApp(app)
@@ -208,7 +207,7 @@ final class VitalsUITests: XCTestCase {
                 XCTAssertTrue(app.buttons["panel.metric.\(kind)"].isHittable)
             }
             let overview = XCTAttachment(screenshot: app.popovers.firstMatch.screenshot())
-            overview.name = "Native overview \(appearance)"
+            overview.name = "Native overview \(backdropStyle)"
             overview.lifetime = .keepAlways
             add(overview)
             cpu.click()
@@ -217,7 +216,7 @@ final class VitalsUITests: XCTestCase {
                 XCTAssertTrue(app.descendants(matching: .any)["panel.detail.\(name)"].exists)
             }
             let expanded = XCTAttachment(screenshot: app.popovers.firstMatch.screenshot())
-            expanded.name = "Native CPU expanded \(appearance)"
+            expanded.name = "Native CPU expanded \(backdropStyle)"
             expanded.lifetime = .keepAlways
             add(expanded)
             app.terminate()

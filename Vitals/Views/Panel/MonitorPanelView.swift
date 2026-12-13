@@ -6,7 +6,6 @@ struct MonitorPanelView: View {
     var openSettingsAction: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openSettings) private var openSettings
     @State private var expandedKinds: Set<MonitorKind> = []
 
@@ -39,9 +38,7 @@ struct MonitorPanelView: View {
     }
 
     var body: some View {
-        let theme = MonitorPanelTheme(palette: MonitorPalette(
-            preference: store.settings.colorSchemePreference, colorScheme: colorScheme
-        ))
+        let theme = MonitorPanelTheme(palette: .shared)
 
         VStack(spacing: CompactMetricLayout.gridSpacing) {
             if !computeModules.isEmpty {
@@ -586,7 +583,7 @@ private struct BatteryMonitorRow: View {
                     .background {
                         if isHovered || isExpanded {
                             RoundedRectangle(cornerRadius: CompactMetricLayout.buttonCornerRadius, style: .continuous)
-                                .fill(Color.primary.opacity(theme.palette.isDark ? 0.065 : 0.048))
+                                .fill(Color.white.opacity(0.065))
                         }
                     }
                     .contentShape(RoundedRectangle(cornerRadius: CompactMetricLayout.buttonCornerRadius, style: .continuous))

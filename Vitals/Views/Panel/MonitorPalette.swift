@@ -1,40 +1,25 @@
 import SwiftUI
 
-// Legacy preference is retained for settings compatibility. Panel styling uses
-// adaptive Liquid Glass surfaces with restrained semantic telemetry accents.
+// Unified Liquid Glass palette for the monitor popover, aligned with the
+// menu bar C/G/M telemetry accents.
 struct MonitorPalette {
-    let preference: MonitorColorSchemePreference
-    let colorScheme: ColorScheme
-
-    var isDark: Bool { colorScheme == .dark }
+    static let shared = MonitorPalette()
 
     var panelBackground: Color { Color(nsColor: .windowBackgroundColor) }
     var rowBackground: Color { Color(nsColor: .controlBackgroundColor) }
     var surfaceBorder: Color { Color(nsColor: .separatorColor) }
     var primaryText: Color { .primary }
     var valueText: Color { .primary }
-    var secondaryText: Color { Color.primary.opacity(isDark ? 0.56 : 0.54) }
-    var captionText: Color { Color.primary.opacity(isDark ? 0.36 : 0.38) }
-    var trackFill: Color { Color.primary.opacity(isDark ? 0.10 : 0.095) }
+    var secondaryText: Color { Color.primary.opacity(0.65) }
+    var captionText: Color { Color.primary.opacity(0.49) }
+    var trackFill: Color { Color.primary.opacity(0.10) }
     var displayTint: Color { .primary }
-    var displaySeparator: Color { Color.primary.opacity(isDark ? 0.09 : 0.09) }
+    var displaySeparator: Color { Color.primary.opacity(0.09) }
 
-    // Semantic telemetry accents aligned with the menu bar C/G/M gauge palette.
-    var cpuAccent: Color {
-        isDark ? Color(hex: 0xFF9A3D) : Color(hex: 0xEA6B08)
-    }
-
-    var gpuAccent: Color {
-        isDark ? Color(hex: 0x5FA8FF) : Color(hex: 0x2563EB)
-    }
-
-    var memoryAccent: Color {
-        isDark ? Color(hex: 0x3BE0CC) : Color(hex: 0x0D9488)
-    }
-
-    var healthyAccent: Color {
-        isDark ? Color(hex: 0x2EE86C) : Color(hex: 0x16A34A)
-    }
+    var cpuAccent: Color { Color(hex: 0xFF9A3D) }
+    var gpuAccent: Color { Color(hex: 0x5FA8FF) }
+    var memoryAccent: Color { Color(hex: 0x3BE0CC) }
+    var healthyAccent: Color { Color(hex: 0x2EE86C) }
 
     func moduleTint(for kind: MonitorKind) -> Color {
         switch kind {
@@ -47,18 +32,13 @@ struct MonitorPalette {
 
     func computeAccent(for module: MonitorModule) -> Color {
         guard module.isAvailable else { return secondaryText }
-        if module.kind == .memory {
-            switch module.pressure {
-            case .warning: return .orange
-            case .critical: return .red
-            default: break
-            }
+        if module.kind == .memory, module.pressure == .critical {
+            return .red
         }
-        switch module.severity {
-        case .critical: return .red
-        case .warning: return .orange
-        case .calm: return moduleTint(for: module.kind)
+        if module.severity == .critical {
+            return .red
         }
+        return moduleTint(for: module.kind)
     }
 
     func rowSeparator(for kind: MonitorKind) -> Color { displaySeparator }
@@ -72,23 +52,18 @@ struct MonitorPalette {
     }
 
     func glassCellGradient(isHovered: Bool, isActive: Bool) -> LinearGradient {
-        if isDark {
-            let topOpacity: Double = isActive ? 0.11 : (isHovered ? 0.085 : 0.046)
-            let bottomOpacity: Double = isActive ? 0.055 : (isHovered ? 0.040 : 0.018)
-            return LinearGradient(
-                colors: [Color.white.opacity(topOpacity), Color.white.opacity(bottomOpacity)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        } else {
-            let topOpacity: Double = isActive ? 0.84 : (isHovered ? 0.70 : 0.48)
-            let bottomOpacity: Double = isActive ? 0.64 : (isHovered ? 0.46 : 0.26)
-            return LinearGradient(
-                colors: [Color.white.opacity(topOpacity), Color.white.opacity(bottomOpacity)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        }
+        let highlight: Double = isActive ? 0.15 : (isHovered ? 0.11 : 0.075)
+        let lowerReflection: Double = isActive ? 0.04 : (isHovered ? 0.03 : 0.018)
+        return LinearGradient(
+            stops: [
+                .init(color: .white.opacity(highlight), location: 0),
+                .init(color: .white.opacity(highlight * 0.23), location: 0.27),
+                .init(color: .clear, location: 0.62),
+                .init(color: .white.opacity(lowerReflection), location: 1)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
     }
 
     func glassCellBorderGradient(isActive: Bool, increasedContrast: Bool) -> LinearGradient {
@@ -100,54 +75,35 @@ struct MonitorPalette {
                 endPoint: .bottomTrailing
             )
         }
-        if isDark {
-            let highlight = isActive ? 0.26 : 0.17
-            let mid = isActive ? 0.09 : 0.05
-            let low = isActive ? 0.14 : 0.09
-            return LinearGradient(
-                stops: [
-                    .init(color: Color.white.opacity(highlight), location: 0.0),
-                    .init(color: Color.white.opacity(mid), location: 0.45),
-                    .init(color: Color.white.opacity(0.02), location: 0.78),
-                    .init(color: Color.white.opacity(low), location: 1.0)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        } else {
-            let topHighlight = isActive ? 0.96 : 0.90
-            return LinearGradient(
-                stops: [
-                    .init(color: Color.white.opacity(topHighlight), location: 0.0),
-                    .init(color: Color.black.opacity(isActive ? 0.11 : 0.07), location: 0.55),
-                    .init(color: Color.white.opacity(0.55), location: 1.0)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        }
+        let highlight = isActive ? 0.52 : 0.39
+        let lowerReflection = isActive ? 0.28 : 0.19
+        return LinearGradient(
+            stops: [
+                .init(color: Color.white.opacity(highlight), location: 0.0),
+                .init(color: Color.white.opacity(highlight * 0.55), location: 0.20),
+                .init(color: Color.white.opacity(0.06), location: 0.51),
+                .init(color: Color.white.opacity(0.025), location: 0.75),
+                .init(color: Color.white.opacity(lowerReflection), location: 1.0)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
     }
 
-    func glassButtonFill(isHovered: Bool, reduceTransparency: Bool) -> Color {
+    func glassButtonGradient(isHovered: Bool, reduceTransparency: Bool) -> LinearGradient {
         if reduceTransparency {
-            return Color(nsColor: .controlBackgroundColor).opacity(isHovered ? 1.0 : 0.85)
+            let color = Color(nsColor: .controlBackgroundColor)
+            return LinearGradient(colors: [color, color], startPoint: .top, endPoint: .bottom)
         }
-        if isDark {
-            return Color.white.opacity(isHovered ? 0.13 : 0.058)
-        } else {
-            return Color.white.opacity(isHovered ? 0.86 : 0.54)
-        }
+        return glassCellGradient(isHovered: isHovered, isActive: false)
     }
 
-    func glassButtonBorder(isHovered: Bool, increasedContrast: Bool) -> Color {
+    func glassButtonBorderGradient(isHovered: Bool, increasedContrast: Bool) -> LinearGradient {
         if increasedContrast {
-            return Color.primary.opacity(isHovered ? 0.45 : 0.30)
+            let color = Color.primary.opacity(isHovered ? 0.45 : 0.30)
+            return LinearGradient(colors: [color, color], startPoint: .topLeading, endPoint: .bottomTrailing)
         }
-        if isDark {
-            return Color.white.opacity(isHovered ? 0.24 : 0.13)
-        } else {
-            return Color.black.opacity(isHovered ? 0.16 : 0.09)
-        }
+        return glassCellBorderGradient(isActive: isHovered, increasedContrast: false)
     }
 }
 

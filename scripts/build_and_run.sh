@@ -3,7 +3,7 @@ set -euo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: ./scripts/build_and_run.sh [run|--panel|--panel-preview|--panel-preview-light|--storage|--debug|--logs|--telemetry|--verify] [--appstore|--direct] [--configuration Debug|Release]
+Usage: ./scripts/build_and_run.sh [run|--panel|--panel-preview|--storage|--debug|--logs|--telemetry|--verify] [--appstore|--direct] [--configuration Debug|Release]
 
 Examples:
   ./scripts/build_and_run.sh
@@ -29,7 +29,7 @@ APP_BINARY="$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    run|--panel|panel|--panel-preview|--panel-preview-light|--storage|storage|--debug|debug|--logs|logs|--telemetry|telemetry|--verify|verify)
+    run|--panel|panel|--panel-preview|--storage|storage|--debug|debug|--logs|logs|--telemetry|telemetry|--verify|verify)
       MODE="$1"
       ;;
     --appstore|appstore|sandbox)
@@ -95,9 +95,6 @@ case "$MODE" in
     ;;
   --panel-preview)
     /usr/bin/open -n "$APP_BUNDLE" --args --panel-preview
-    ;;
-  --panel-preview-light)
-    /usr/bin/open -n "$APP_BUNDLE" --args --panel-preview --panel-preview-light
     ;;
   --panel|panel)
     /usr/bin/open -n "$APP_BUNDLE" --args --monitor-panel

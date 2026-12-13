@@ -170,21 +170,10 @@ private struct GeneralSettingsPane: View {
     @ObservedObject var settings: MonitorSettings
 
     var body: some View {
-        SettingsPage(title: "常规", subtitle: "设置启动方式与监控面板的外观。更改会立即生效。") {
+        SettingsPage(title: "常规", subtitle: "设置启动方式与菜单栏行为。更改会立即生效。") {
             Section("启动") {
                 SettingsToggle(title: "登录时启动", symbol: "power", detail: "登录 Mac 后，在菜单栏中运行 Vitals。",
                                identifier: "settings.launchAtLogin", isOn: $settings.launchAtLogin)
-            }
-            Section {
-                Picker(selection: $settings.themePreference) {
-                    ForEach(AppThemePreference.allCases) { theme in Text(theme.title).tag(theme) }
-                } label: {
-                    SettingsRowLabel(title: "面板外观", symbol: "circle.lefthalf.filled")
-                }
-                .pickerStyle(.menu)
-                .accessibilityIdentifier("settings.appearance")
-            } header: { Text("外观") } footer: {
-                Text("仅应用于监控弹窗；设置窗口跟随 macOS 外观。玻璃材质会适应桌面背景。")
             }
             Section {
                 #if DIRECT_DISTRIBUTION

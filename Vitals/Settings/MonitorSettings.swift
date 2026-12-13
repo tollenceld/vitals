@@ -1,58 +1,9 @@
 import Combine
 import Foundation
 import ServiceManagement
-import SwiftUI
-
-enum AppThemePreference: String, CaseIterable, Identifiable {
-    case system
-    case light
-    case dark
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .system:
-            "跟随系统"
-        case .light:
-            "浅色"
-        case .dark:
-            "深色"
-        }
-    }
-
-    var colorScheme: ColorScheme? {
-        switch self {
-        case .system:
-            nil
-        case .light:
-            .light
-        case .dark:
-            .dark
-        }
-    }
-}
-
-enum MonitorColorSchemePreference: String, CaseIterable, Identifiable {
-    case balanced
-    case vibrant
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .balanced:
-            "平衡"
-        case .vibrant:
-            "活力"
-        }
-    }
-}
 
 final class MonitorSettings: ObservableObject {
     @Published var launchAtLogin: Bool = false
-    @Published var themePreference: AppThemePreference = .system
-    @Published var colorSchemePreference: MonitorColorSchemePreference = .balanced
     @Published var statusIndicatorSource: StatusIndicatorSource = .combined
     @Published var showCodexQuotaInMenuBar: Bool = true // Legacy compatibility; no longer controls the ring.
     @Published var quotaProviderSelection: [QuotaProviderID] = [.codex]
@@ -70,12 +21,6 @@ final class MonitorSettings: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-
-        let themeRawValue = defaults.string(forKey: Keys.themePreference) ?? AppThemePreference.system.rawValue
-        themePreference = AppThemePreference(rawValue: themeRawValue) ?? .system
-
-        let colorSchemeRawValue = defaults.string(forKey: Keys.colorSchemePreference) ?? MonitorColorSchemePreference.balanced.rawValue
-        colorSchemePreference = MonitorColorSchemePreference(rawValue: colorSchemeRawValue) ?? .balanced
 
         let statusIndicatorSourceRawValue = defaults.string(forKey: Keys.statusIndicatorSource)
             ?? defaults.string(forKey: Keys.legacyRingSource)
@@ -135,20 +80,6 @@ final class MonitorSettings: ObservableObject {
             .dropFirst()
             .sink { [weak self] newValue in
                 self?.persistLaunchAtLogin(newValue)
-            }
-            .store(in: &cancellables)
-
-        $themePreference
-            .dropFirst()
-            .sink { [weak self] newValue in
-                self?.persist(newValue.rawValue, forKey: Keys.themePreference)
-            }
-            .store(in: &cancellables)
-
-        $colorSchemePreference
-            .dropFirst()
-            .sink { [weak self] newValue in
-                self?.persist(newValue.rawValue, forKey: Keys.colorSchemePreference)
             }
             .store(in: &cancellables)
 
@@ -237,8 +168,6 @@ final class MonitorSettings: ObservableObject {
 }
 
 private enum Keys {
-    static let themePreference = "settings.themePreference"
-    static let colorSchemePreference = "settings.colorSchemePreference"
     static let statusIndicatorSource = "settings.statusIndicatorSource"
     static let legacyRingSource = "settings.ringSource"
     static let showCodexQuotaInMenuBar = "settings.codex.showQuotaInMenuBar"

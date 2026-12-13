@@ -8,14 +8,6 @@ import Testing
 @testable import Vitals
 
 struct SettingsTests {
-    @Test func defaultThemePreference() {
-        let suiteName = "VitalsTests.settings.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let settings = MonitorSettings(defaults: defaults)
-        #expect(settings.themePreference == .system)
-    }
-
     @Test func displayModuleIsHiddenByDefault() {
         let defaults = UserDefaults(suiteName: "displayModuleIsHiddenByDefault")!
         defaults.removePersistentDomain(forName: "displayModuleIsHiddenByDefault")

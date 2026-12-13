@@ -48,7 +48,6 @@ final class VitalsAppDelegate: NSObject, NSApplicationDelegate {
                 store: store,
                 initialHeight: height,
                 maximumHeight: availablePanelHeight(on: NSScreen.main),
-                colorSchemeOverride: CommandLine.arguments.contains("--panel-preview-light") ? .light : nil,
                 openSettings: { SettingsWindowPresenter.open(settings: store.settings) },
                 contentHeightChanged: { [weak self] height in
                     DispatchQueue.main.async { [weak self] in
@@ -68,6 +67,7 @@ final class VitalsAppDelegate: NSObject, NSApplicationDelegate {
             ))
             controller.sizingOptions = []
             let window = NSWindow(contentViewController: PanelPreviewController(hostingController: controller))
+            window.appearance = NSAppearance(named: .darkAqua)
             window.setAccessibilityEnabled(true)
             window.isOpaque = false
             window.backgroundColor = .clear
@@ -195,23 +195,13 @@ private final class StatusBarController: NSObject, NSPopoverDelegate {
     }
 
     private func configurePopover() {
+        popover.appearance = NSAppearance(named: .darkAqua)
         popover.behavior = .transient
         popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         popover.delegate = self
     }
 
     private func observeStore() {
-        store.settings.$themePreference
-            .receive(on: RunLoop.main)
-            .sink { [weak self] preference in
-                switch preference {
-                case .system: self?.popover.appearance = nil
-                case .light: self?.popover.appearance = NSAppearance(named: .aqua)
-                case .dark: self?.popover.appearance = NSAppearance(named: .darkAqua)
-                }
-            }
-            .store(in: &cancellables)
-
         #if DIRECT_DISTRIBUTION
         NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
             .receive(on: RunLoop.main)
@@ -423,7 +413,6 @@ private struct StatusBarPanelHost: View {
     @ObservedObject var store: MonitorStore
     let initialHeight: CGFloat
     let maximumHeight: CGFloat
-    var colorSchemeOverride: ColorScheme?
     let openSettings: () -> Void
     let contentHeightChanged: (CGFloat) -> Void
     @State private var measuredHeight: CGFloat?
@@ -455,7 +444,7 @@ private struct StatusBarPanelHost: View {
         .accessibilityIdentifier("panel.metrics")
         .defaultScrollAnchor(.top)
         .frame(width: MonitorConstants.panelWidth, height: viewportHeight, alignment: .top)
-        .preferredColorScheme(colorSchemeOverride ?? store.settings.themePreference.colorScheme)
+        .preferredColorScheme(.dark)
     }
 }
 

@@ -7,15 +7,11 @@ import SwiftUI
 struct DisplayControlsSection: View {
     @ObservedObject var settings: MonitorSettings
     @StateObject private var controller = DisplayControlController()
-    @Environment(\.colorScheme) private var colorScheme
     @State private var isExpanded = false
     @State private var isHovered = false
 
     var body: some View {
-        let palette = MonitorPalette(
-            preference: settings.colorSchemePreference,
-            colorScheme: colorScheme
-        )
+        let palette = MonitorPalette.shared
         let tint = palette.displayTint
         let visibleDisplays = controller.displays
                 .filter { settings.showBuiltInDisplays || !$0.isBuiltIn }
