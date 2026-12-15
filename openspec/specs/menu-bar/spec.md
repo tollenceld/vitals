@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Compact System And Quota Status-Bar Item
-The Direct-distribution menu bar item SHALL render one compact concentric CPU/GPU/memory gauge followed by one equally sized optional quota region. Codex-only remains the default percentage-ring design. Multiple selected services SHALL share concentric thin rings (Codex outer, OpenRouter inner), with no extra width or overlaid percentage labels. No selection SHALL hide that region while preserving the system gauge.
+The Direct-distribution menu bar item SHALL render one compact concentric CPU/GPU/memory gauge followed by one equally sized optional quota region. Codex-only SHALL be the default selection. Multiple selected services SHALL share concentric thin rings (Codex outer, OpenRouter inner), with no extra width or overlaid percentage labels. No selection SHALL hide that region while preserving the system gauge.
 
 #### Scenario: App Store build runs in the sandbox
 - **WHEN** the sandboxed App Store target launches
@@ -11,9 +11,9 @@ The Direct-distribution menu bar item SHALL render one compact concentric CPU/GP
 
 #### Scenario: Quota data is available
 - **WHEN** Codex quota data is available
-- **THEN** the single ring derives remaining percentage from the service-reported `usedPercent`
-- **AND** it shows the weekly window when present, otherwise the longest additional window
-- **AND** the short-term window is not rendered in the menu bar
+- **THEN** the ring derives remaining percentages from the service-reported `usedPercent`
+- **AND** if the main Codex bucket reports a 300-minute window, the ring splits into an upper five-hour arc and a lower weekly arc or longest additional window, with a center diamond when only Codex is selected
+- **AND** without a 300-minute window the previous single arc remains, showing the weekly window when present or the longest eligible window
 - **AND** the tooltip identifies each window using its service-reported duration and reset time
 - **AND** CPU, GPU, and memory usage appear as the outer, middle, and inner arcs of the left system gauge
 - **AND** color-matched `C`, `G`, and `M` labels sit inside the system gauge's open side
@@ -23,7 +23,9 @@ The Direct-distribution menu bar item SHALL render one compact concentric CPU/GP
 #### Scenario: Only one quota window is available
 - **WHEN** the current Codex bucket reports only a weekly-or-longer window
 - **THEN** the long-term ring shows that remaining percentage
-- **WHEN** the bucket reports only a shorter window
+- **WHEN** the bucket reports only a 300-minute window
+- **THEN** the upper arc shows its remaining percentage and the lower arc uses the unknown style
+- **WHEN** the bucket reports only another shorter window
 - **THEN** the long-term ring remains visibly unknown.
 
 #### Scenario: Multiple metered buckets are returned
@@ -39,8 +41,8 @@ The Direct-distribution menu bar item SHALL render one compact concentric CPU/GP
 
 #### Scenario: Quota data is unavailable
 - **WHEN** quota data has not loaded or cannot be fetched
-- **THEN** the long-term ring remains visible
-- **AND** the value area displays a no-data placeholder.
+- **THEN** the default ring remains visible with a no-data placeholder until a window is known
+- **AND** for a known five-hour layout, each stale, failed or reset window uses the unknown style independently of the other window's live value.
 
 #### Scenario: Light and dark appearance
 - **WHEN** the system appearance changes

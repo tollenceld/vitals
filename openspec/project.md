@@ -1,14 +1,14 @@
 # Vitals OpenSpec
 
 ## Purpose
-Vitals is a macOS menu bar monitor for system vitals and, in the Direct build, Codex quota. The Direct status item stays compact with one low-frequency concentric CPU/GPU/memory gauge plus one app-server-driven long-term quota ring; the sandboxed App Store target uses a neutral status icon. The popover exposes actionable system detail for CPU, GPU, fan, memory, storage, network, battery, and Direct-only display controls.
+Vitals is a macOS menu bar monitor for system vitals and, in the Direct build, Codex quota. The Direct status item stays compact with one low-frequency concentric CPU/GPU/memory gauge plus one app-server-driven quota ring with separate arcs when Codex reports a five-hour window; the sandboxed App Store target uses a neutral status icon. The popover exposes actionable system detail for CPU, GPU, fan, memory, storage, network, battery, and Direct-only display controls.
 
 The product should keep a compliant App Store build while allowing a Direct distribution build with optional non-sandbox display control for brightness, volume, and contrast. The App Store build must remain sandboxed and must exclude non-App-Store-safe display control code and UI.
 
 Display controls should be practical rather than exhaustive: each detected display gets its own compact section with sliders for enabled controls. Sliders show percentage while being adjusted. Settings stay intentionally minimal with four global switches: show built-in displays, enable brightness control, enable volume control, and enable contrast control.
 
 ## Product Direction
-- Keep the menu bar legible and compact: one concentric CPU/GPU/memory gauge with an embedded `C`/`G`/`M` legend plus one long-term quota ring in Direct builds, or one neutral status icon in sandboxed builds.
+- Keep the menu bar legible and compact: one concentric CPU/GPU/memory gauge with an embedded `C`/`G`/`M` legend plus one compact quota region in Direct builds, or one neutral status icon in sandboxed builds.
 - Keep the popover compact and structured: independent 12 pt Liquid Glass grid tiles for compute (CPU/GPU/memory with 12-segment horizontal precision meters) and paired hardware (fan/storage), full-width cards for network and optional Direct display controls, and in-place glass detail drawers. Storage analysis and reviewed cleanup share a Settings sidebar category with an explicitly authorized scope, a native size-sorted table, and large-file lists.
 - Prioritize clarity and geometric order over raw density. The monitor uses one continuous native glass popover, low-alpha inner glass cells with directional specular borders (avoiding nested `.glassEffect()`), visible metric names and restrained semantic compute accents aligned with the menu bar gauges; details use aligned columns and fine separators.
 - Treat CPU, GPU, fan, memory, storage, network, and battery as the core metric set.

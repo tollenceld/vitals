@@ -24,11 +24,11 @@ struct QuotaSettingsPane: View {
                         }
                     }
                     .accessibilityLabel(id.title)
-                    .accessibilityHint(id == .codex ? "订阅长期额度；多选时位于外环" : "密钥预算；多选时位于内环")
+                    .accessibilityHint(id == .codex ? "订阅额度；多选时位于外环" : "密钥预算；多选时位于内环")
                     .accessibilityIdentifier("quota.select.\(id.rawValue)")
                 }
             } header: { Text("菜单栏圆环") } footer: {
-                Text("单选保留百分比圆环；多选显示同心细环，Codex 在外、OpenRouter 在内。灰色虚线代表暂无实时比例。全部取消会隐藏右侧圆环，并停止后台监测。")
+                Text("Codex 有 5 小时限额时，上弧显示 5 小时，下弧显示长期额度。仅有长期额度时保留单环。多选时 Codex 在外、OpenRouter 在内。灰色虚线代表暂无实时比例。全部取消会隐藏右侧圆环，并停止后台监测。")
             }
             providerSection(.codex)
             Section {

@@ -6,78 +6,39 @@ enum MenuBarStatusItemIcon {
     static let metricsAndQuotaImageSize = NSSize(width: 52, height: 22)
     static let metricsAndQuotaStatusItemLength = CGFloat(60)
 
-    static func image(
-        darkMode: Bool,
-        systemMetrics: MenuBarSystemMetrics,
-        quotaGauges: [CodexQuotaGaugeState]
-    ) -> NSImage {
-        let image = NSImage(size: metricsAndQuotaImageSize)
-        image.lockFocus()
-
-        NSGraphicsContext.current?.imageInterpolation = .high
-        NSColor.clear.setFill()
-        NSRect(origin: .zero, size: metricsAndQuotaImageSize).fill()
-
-        drawSystemGauge(
-            systemMetrics,
-            in: NSRect(x: 0, y: 0, width: 24, height: 22),
-            darkMode: darkMode
-        )
-        drawQuotaGauge(
-            quotaGaugeForMenuBar(quotaGauges),
-            in: NSRect(x: 28, y: 0, width: 24, height: 22),
-            accentColor: quotaGreen(darkMode: darkMode),
-            darkMode: darkMode
-        )
-
-        image.unlockFocus()
-        image.isTemplate = false
-        return image
-    }
-
     static func image(darkMode: Bool, systemMetrics: MenuBarSystemMetrics, quotaRings: [QuotaRing]) -> NSImage {
-        let size = NSSize(width: quotaRings.isEmpty ? 24 : 52, height: 22)
+        let size = quotaRings.isEmpty ? NSSize(width: 24, height: 22) : metricsAndQuotaImageSize
         let image = NSImage(size: size)
         image.lockFocus()
         drawSystemGauge(systemMetrics, in: NSRect(x: 0, y: 0, width: 24, height: 22), darkMode: darkMode)
-        if quotaRings.count == 1, let ring = quotaRings.first {
-            let window = ring.remainingPercent.map {
-                CodexQuotaWindowDisplay(label: "", usedPercent: 100 - $0, windowDurationMins: 10080, resetsAt: nil)
-            }
-            drawQuotaGauge(CodexQuotaGaugeState(role: .weekly, window: window),
-                           in: NSRect(x: 28, y: 0, width: 24, height: 22),
-                           accentColor: ring.provider == .codex ? quotaGreen(darkMode: darkMode) : gpuBlue(darkMode: darkMode),
-                           darkMode: darkMode)
-        } else {
-            for (index, ring) in quotaRings.enumerated() {
-                let center = NSPoint(x: 40, y: 10.2)
-                let radius = 9.35 - CGFloat(index) * 3
-                let ink = darkMode ? NSColor.white : NSColor.black
-                let track = NSBezierPath()
-                track.appendArc(withCenter: center, radius: radius, startAngle: 214, endAngle: -34, clockwise: true)
-                track.lineWidth = 1.5
-                track.lineCapStyle = .round
-                if ring.remainingPercent == nil { track.setLineDash([1.5, 2], count: 2, phase: 0) }
-                ink.withAlphaComponent(ring.remainingPercent == nil ? 0.5 : 0.2).setStroke()
-                track.stroke()
-                if let value = ring.remainingPercent, value > 0 {
-                    let arc = NSBezierPath()
-                    arc.appendArc(withCenter: center, radius: radius, startAngle: 214,
-                                  endAngle: 214 - 248 * CGFloat(min(100, value)) / 100, clockwise: true)
-                    arc.lineWidth = 1.5
-                    arc.lineCapStyle = .round
-                    (ring.provider == .codex ? quotaGreen(darkMode: darkMode) : gpuBlue(darkMode: darkMode)).setStroke()
-                    arc.stroke()
+        let rect = NSRect(x: 28, y: 0, width: 24, height: 22)
+        let center = NSPoint(x: rect.midX, y: rect.midY - 0.8)
+        let isSingle = quotaRings.count == 1
+        let ink = darkMode ? NSColor.white : NSColor.black
+        for (index, ring) in quotaRings.enumerated() {
+            let radius = 9.35 - CGFloat(index) * 3
+            let accent = ring.provider == .codex ? quotaGreen(darkMode: darkMode) : gpuBlue(darkMode: darkMode)
+            if let fiveHour = ring.fiveHour {
+                let lineWidth: CGFloat = isSingle ? 1.85 : 1.5
+                drawQuotaArc(fiveHour.remainingPercent, center: center, radius: radius,
+                             startAngle: 142, sweep: -104, lineWidth: lineWidth, accent: accent, ink: ink)
+                drawQuotaArc(ring.remainingPercent, center: center, radius: radius,
+                             startAngle: 169, sweep: 202, lineWidth: lineWidth, accent: accent, ink: ink)
+                if isSingle { drawQuotaDiamond(at: center, ink: ink) }
+            } else {
+                let trackOpacity = isSingle ? (darkMode ? 0.26 : 0.18) : (ring.remainingPercent == nil ? 0.50 : 0.20)
+                drawQuotaArc(ring.remainingPercent, center: center, radius: radius,
+                             startAngle: 214, sweep: -248, lineWidth: isSingle ? 2.45 : 1.5,
+                             accent: accent, ink: ink, trackOpacity: trackOpacity)
+                if isSingle {
+                    drawGaugeValue(ring.remainingPercent.map(String.init) ?? "--", in: rect,
+                                   darkMode: darkMode, hasValue: ring.remainingPercent != nil)
                 }
             }
         }
         image.unlockFocus()
         image.isTemplate = false
         return image
-    }
-
-    static func quotaGaugeForMenuBar(_ gauges: [CodexQuotaGaugeState]) -> CodexQuotaGaugeState {
-        gauges.first { $0.role == .weekly } ?? CodexQuotaGaugeState(role: .weekly)
     }
 
     static func metricGaugeStep(for value: Int?) -> Int? {
@@ -189,58 +150,36 @@ enum MenuBarStatusItemIcon {
         }
     }
 
-    private static func drawQuotaGauge(
-        _ gauge: CodexQuotaGaugeState,
-        in rect: NSRect,
-        accentColor: NSColor,
-        darkMode: Bool
+    private static func drawQuotaArc(
+        _ remainingPercent: Int?, center: NSPoint, radius: CGFloat,
+        startAngle: CGFloat, sweep: CGFloat, lineWidth: CGFloat,
+        accent: NSColor, ink: NSColor, trackOpacity: CGFloat? = nil
     ) {
-        let center = NSPoint(x: rect.midX, y: rect.midY - 0.8)
-        let radius = min(rect.width, rect.height) / 2 - 1.65
-        let lineWidth = CGFloat(2.45)
-        let arcStartAngle = CGFloat(214)
-        let arcSweep = CGFloat(248)
-        let ink = darkMode ? NSColor.white : NSColor.black
-
-        let track = NSBezierPath()
-        track.appendArc(
-            withCenter: center,
-            radius: radius,
-            startAngle: arcStartAngle,
-            endAngle: arcStartAngle - arcSweep,
-            clockwise: true
-        )
-        if gauge.remainingPercent == nil { track.setLineDash([1.5, 2], count: 2, phase: 0) }
-        track.lineWidth = lineWidth
-        track.lineCapStyle = .round
-        ink.withAlphaComponent(darkMode ? 0.26 : 0.18).setStroke()
+        func arc(fraction: CGFloat) -> NSBezierPath {
+            let path = NSBezierPath()
+            path.appendArc(withCenter: center, radius: radius, startAngle: startAngle,
+                           endAngle: startAngle + sweep * fraction, clockwise: sweep < 0)
+            path.lineWidth = lineWidth
+            path.lineCapStyle = .round
+            return path
+        }
+        let track = arc(fraction: 1)
+        if remainingPercent == nil { track.setLineDash([1.5, 2], count: 2, phase: 0) }
+        ink.withAlphaComponent(trackOpacity ?? (remainingPercent == nil ? 0.45 : 0.24)).setStroke()
         track.stroke()
 
-        if let remainingPercent = gauge.remainingPercent {
-            let clampedPercent = max(0, min(100, remainingPercent))
-            if clampedPercent > 0 {
-                let progress = CGFloat(clampedPercent) / 100
-                let progressPath = NSBezierPath()
-                progressPath.appendArc(
-                    withCenter: center,
-                    radius: radius,
-                    startAngle: arcStartAngle,
-                    endAngle: arcStartAngle - arcSweep * progress,
-                    clockwise: true
-                )
-                progressPath.lineWidth = lineWidth
-                progressPath.lineCapStyle = .round
-                accentColor.setStroke()
-                progressPath.stroke()
-            }
-        }
+        guard let remainingPercent, remainingPercent > 0 else { return }
+        accent.setStroke()
+        arc(fraction: CGFloat(min(100, remainingPercent)) / 100).stroke()
+    }
 
-        drawGaugeValue(
-            gauge.remainingPercent.map(String.init) ?? "--",
-            in: rect,
-            darkMode: darkMode,
-            hasValue: gauge.remainingPercent != nil
-        )
+    private static func drawQuotaDiamond(at center: NSPoint, ink: NSColor) {
+        let diamond = NSBezierPath(roundedRect: NSRect(x: -2.6, y: -2.6, width: 5.2, height: 5.2),
+                                   xRadius: 0.75, yRadius: 0.75)
+        diamond.transform(using: AffineTransform(rotationByDegrees: 45))
+        diamond.transform(using: AffineTransform(translationByX: center.x, byY: center.y))
+        ink.withAlphaComponent(0.42).setFill()
+        diamond.fill()
     }
 
     private static func drawGaugeValue(

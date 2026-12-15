@@ -231,7 +231,7 @@ private final class StatusBarController: NSObject, NSPopoverDelegate {
         observedDarkMode = button.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
 
         #if DIRECT_DISTRIBUTION
-        let desiredLength: CGFloat = codexQuotaMonitor.rings.isEmpty ? 32 : 60
+        let desiredLength: CGFloat = codexQuotaMonitor.rings.isEmpty ? 32 : MenuBarStatusItemIcon.metricsAndQuotaStatusItemLength
         if statusItem.length != desiredLength { statusItem.length = desiredLength }
         let darkMode = button.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let cpuGaugeStep = MenuBarStatusItemIcon.metricGaugeStep(

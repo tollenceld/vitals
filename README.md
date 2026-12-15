@@ -24,7 +24,7 @@ Vitals is a native macOS app for Apple Silicon. Click the menu bar item to see C
 
 ## Quota Monitoring (Direct)
 
-Open **Settings → 额度监测**. Codex is selected by default and shows the remaining quota in its long-term window. Select OpenRouter to add an inner ring, or deselect both services to show just the system gauge. Gray dashes indicate that a current percentage is unavailable.
+Open **Settings → 额度监测**. Codex is selected by default. When the account reports a five-hour limit, the upper arc shows that remaining quota and the lower arc shows the weekly or other long-term quota. Accounts without a five-hour limit retain the single percentage ring. Select OpenRouter to add an inner ring, or deselect both services to show just the system gauge. Gray dashes indicate that a current percentage is unavailable.
 
 - **Codex:** install/sign in using the official app or CLI. Vitals prefers the official app’s `codex-cli/bin/codex` launcher, with legacy nested-binary and common CLI fallbacks in system/user Applications locations; you can also select your CLI executable. The app-server uses standard input/output, so no port number is required. It reads service-reported windows through the official local app-server every minute; no prompts, login files or session logs are read.
 - **OpenRouter:** connect your own API Key. The read-only official `GET /api/v1/key` endpoint reports **key budget (USD), not account balance**. The key stays in Vitals' own macOS Keychain item. Server remaining is preferred; fallback uses only the matching reset-period counter. Uncapped keys show spending without an invented percentage. Selected monitoring runs every five minutes.

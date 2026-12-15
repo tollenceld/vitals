@@ -95,6 +95,41 @@ struct QuotaTests {
         #expect(failed.ring(.openRouter, now: now).remainingPercent == nil)
         #expect(failed.snapshot?.updatedAt == now)
     }
+    @Test func codexFiveHourWindowUsesItsOwnResetAndKeepsTheLongTermReading() {
+        var short = window(300, 100)
+        short.resetsAt = now.addingTimeInterval(10)
+        let weekly = window(10080, 33)
+        let snapshot = QuotaSnapshot(provider: .codex, scope: "test", windows: [weekly, short], updatedAt: now)
+        let state = QuotaProviderState(snapshot: snapshot)
+        let live = state.ring(.codex, now: now)
+        #expect(live.fiveHour?.remainingPercent == 0)
+        #expect(live.remainingPercent == 67)
+        let afterReset = state.ring(.codex, now: now.addingTimeInterval(10))
+        #expect(afterReset.fiveHour != nil && afterReset.fiveHour?.remainingPercent == nil)
+        #expect(afterReset.remainingPercent == 67)
+        let stale = state.ring(.codex, now: now.addingTimeInterval(150))
+        #expect(stale.fiveHour != nil && stale.fiveHour?.remainingPercent == nil)
+        #expect(stale.remainingPercent == nil)
+        let failed = QuotaProviderState(snapshot: snapshot, failure: .offline).ring(.codex, now: now)
+        #expect(failed.fiveHour != nil && failed.fiveHour?.remainingPercent == nil)
+        #expect(failed.remainingPercent == nil)
+    }
+    @Test func onlyACodexFiveHourWindowEnablesTheSplitRing() {
+        let weekly = window(10080, 33)
+        for windows in [[weekly], [window(60), weekly], [window(60)]] {
+            let snapshot = QuotaSnapshot(provider: .codex, scope: "test", windows: windows, updatedAt: now)
+            let ring = QuotaProviderState(snapshot: snapshot).ring(.codex, now: now)
+            #expect(ring.fiveHour == nil)
+            #expect(ring.remainingPercent == (windows.contains(weekly) ? 67 : nil))
+        }
+        let session = window(300, 12)
+        let codex = QuotaSnapshot(provider: .codex, scope: "test", windows: [session], updatedAt: now)
+        let codexRing = QuotaProviderState(snapshot: codex).ring(.codex, now: now)
+        #expect(codexRing.fiveHour?.remainingPercent == 88 && codexRing.remainingPercent == nil)
+        let openRouter = QuotaSnapshot(provider: .openRouter, scope: "test", windows: [session], updatedAt: now)
+        let openRouterRing = QuotaProviderState(snapshot: openRouter).ring(.openRouter, now: now)
+        #expect(openRouterRing.fiveHour == nil && openRouterRing.remainingPercent == 88)
+    }
     @Test func httpFailuresAndRetryAfterAreTyped() async throws {
         for (code, expected) in [(401, QuotaFailure.authentication), (403, .authentication), (500, .unavailable), (429, .rateLimited(now.addingTimeInterval(123)))] {
             let provider = OpenRouterQuotaProvider(keyStore: TestKeyStore(), transport: FixtureTransport(status: code, retryAfter: "123"), now: { self.now })
@@ -134,6 +169,24 @@ struct QuotaTests {
                 #expect(image.size.width == (count == 0 ? 24 : 52))
                 #expect(image.size.height == 22)
             }
+        }
+    }
+    @Test func fiveHourArcChangesTheRenderedImageAtTheExistingWidth() throws {
+        let metrics = MenuBarSystemMetrics(cpuUsagePercent: 0, gpuUsagePercent: 20, memoryUsagePercent: 30)
+        let weekly = QuotaRing(provider: .codex, remainingPercent: 67)
+        let empty = QuotaRing(provider: .codex, remainingPercent: 67, fiveHour: .init(remainingPercent: 0))
+        let full = QuotaRing(provider: .codex, remainingPercent: 67, fiveHour: .init(remainingPercent: 100))
+        let separatelyMetered = QuotaRing(provider: .openRouter, remainingPercent: 70)
+        for otherRings in [[], [separatelyMetered]] {
+            let images = [weekly, empty, full].map {
+                MenuBarStatusItemIcon.image(darkMode: true, systemMetrics: metrics, quotaRings: [$0] + otherRings)
+            }
+            #expect(images.allSatisfy { $0.size == NSSize(width: 52, height: 22) })
+            let weeklyData = try #require(images[0].tiffRepresentation)
+            let emptyData = try #require(images[1].tiffRepresentation)
+            let fullData = try #require(images[2].tiffRepresentation)
+            #expect(weeklyData != emptyData)
+            #expect(emptyData != fullData)
         }
     }
     @Test func disablingOrRemovingKeyCancelsPendingWorkAndDropsLateResults() async throws {

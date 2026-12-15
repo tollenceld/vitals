@@ -144,19 +144,22 @@ final class QuotaCoordinator: ObservableObject {
     }
     var activeProviderIDs: Set<QuotaProviderID> { Set(loops.keys).union(requests.keys) }
     var toolTipText: String {
-        rings.map { ring in
+        let date = now()
+        return rings.map { ring in
             let state = states[ring.provider]
-            let reset = state?.snapshot?.menuWindow?.resetsAt.map { " · 重置于 \($0.formatted(date: .abbreviated, time: .shortened))" } ?? ""
+            let heading = ring.fiveHour == nil ? ring.description : ring.provider.title
+            let resetDate = ring.fiveHour == nil ? state?.snapshot?.menuWindow?.resetsAt : nil
+            let reset = resetDate.map { " · 重置于 \($0.formatted(date: .abbreviated, time: .shortened))" } ?? ""
             let details: String
             if ring.provider == .codex, state?.failure == nil, let snapshot = state?.snapshot {
                 let windows = snapshot.windows.map { window in
-                    window.title + "：" + (window.remainingPercent.map { "剩余 \($0)%" } ?? "暂无比例") +
+                    window.title + "：" + (state?.liveRemaining(for: window, now: date).map { "剩余 \($0)%" } ?? "暂无实时比例") +
                         (window.resetsAt.map { " · 重置于 \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "")
                 }
                 details = (windows + snapshot.notes).joined(separator: "\n")
             } else { details = "" }
             let updated = state?.snapshot.map { "\n更新时间：\($0.updatedAt.formatted(date: .abbreviated, time: .standard))" } ?? ""
-            return ring.description + " · " + (state?.statusText ?? "尚未同步") + reset + updated + (details.isEmpty ? "" : "\n" + details)
+            return heading + " · " + (state?.statusText ?? "尚未同步") + reset + updated + (details.isEmpty ? "" : "\n" + details)
         }.joined(separator: "\n")
     }
     private func updateRings() {

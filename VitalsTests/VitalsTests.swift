@@ -377,34 +377,6 @@ struct VitalsTests {
         #expect(CodexQuotaGaugeState.placeholderToolTipText.contains("暂无数据"))
     }
 
-    @Test func menuBarUsesOnlyTheLongTermQuotaGauge() {
-        let gauges = [
-            CodexQuotaGaugeState(
-                role: .shortTerm,
-                window: CodexQuotaWindowDisplay(
-                    label: "5h",
-                    usedPercent: 88,
-                    windowDurationMins: 300,
-                    resetsAt: nil
-                )
-            ),
-            CodexQuotaGaugeState(
-                role: .weekly,
-                window: CodexQuotaWindowDisplay(
-                    label: "一周",
-                    usedPercent: 33,
-                    windowDurationMins: 10_080,
-                    resetsAt: nil
-                )
-            )
-        ]
-
-        let gauge = MenuBarStatusItemIcon.quotaGaugeForMenuBar(gauges)
-
-        #expect(gauge.role == .weekly)
-        #expect(gauge.remainingPercent == 67)
-    }
-
     @Test func menuBarSystemMetricsFormatsCompactToolTip() {
         let metrics = MenuBarSystemMetrics(
             cpuUsagePercent: 57,

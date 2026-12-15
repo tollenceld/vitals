@@ -37,9 +37,17 @@ nonisolated struct QuotaSnapshot: Equatable, Sendable {
     var limitAmount: Double? = nil
     var resetDescription: String? = nil
     var notes: [String] = []
+    var fiveHourWindow: QuotaWindow? {
+        guard provider == .codex else { return nil }
+        return windows.first { $0.windowMinutes == 5 * 60 }
+    }
     var menuWindow: QuotaWindow? {
         if provider == .codex {
             let sorted = windows.sorted { ($0.windowMinutes ?? 0) < ($1.windowMinutes ?? 0) }
+            if fiveHourWindow != nil {
+                return sorted.first { $0.windowMinutes == 10080 }
+                    ?? sorted.last { $0.windowMinutes != 5 * 60 }
+            }
             let normalized = CodexRateWindowNormalizer.normalize(primary: sorted.first, secondary: sorted.count > 1 ? sorted.last : nil)
             // Preserve Vitals' handling of nonstandard multi-window durations.
             return normalized.secondary ?? (sorted.count > 1 ? sorted.last : sorted.first.flatMap {
@@ -76,11 +84,15 @@ nonisolated struct QuotaProviderState: Equatable, Sendable {
     var failure: QuotaFailure?
     var isRefreshing = false
     var nextAttemptAt: Date?
+    func liveRemaining(for window: QuotaWindow?, now: Date) -> Int? {
+        guard failure == nil, let snapshot, let window,
+              now.timeIntervalSince(snapshot.updatedAt) < (snapshot.provider == .codex ? 150 : 660),
+              window.resetsAt.map({ $0 > now }) ?? true else { return nil }
+        return window.remainingPercent
+    }
     func ring(_ id: QuotaProviderID, now: Date) -> QuotaRing {
-        let snapshotIsFresh = snapshot.map { now.timeIntervalSince($0.updatedAt) < (id == .codex ? 150 : 660) } ?? false
-        let window = snapshot?.menuWindow
-        let beforeReset = window?.resetsAt.map { $0 > now } ?? true
-        return QuotaRing(provider: id, remainingPercent: failure == nil && snapshotIsFresh && beforeReset ? window?.remainingPercent : nil)
+        QuotaRing(provider: id, remainingPercent: liveRemaining(for: snapshot?.menuWindow, now: now),
+                  fiveHour: snapshot?.fiveHourWindow.map { QuotaRing.Window(remainingPercent: liveRemaining(for: $0, now: now)) })
     }
     var statusText: String {
         if let failure { return failure.message }
@@ -90,8 +102,13 @@ nonisolated struct QuotaProviderState: Equatable, Sendable {
 }
 
 nonisolated struct QuotaRing: Equatable, Sendable, Identifiable {
+    struct Window: Equatable, Sendable {
+        let remainingPercent: Int?
+    }
+
     let provider: QuotaProviderID
     let remainingPercent: Int?
+    var fiveHour: Window? = nil
     var id: QuotaProviderID { provider }
     var description: String {
         "\(provider.title)：" + (remainingPercent.map { "剩余 \($0)%" } ?? "暂无实时比例")
